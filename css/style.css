@@ -582,6 +582,29 @@ a:hover {
   border-color: var(--green-line);
 }
 
+.emulator-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 8px 24px;
+  background: var(--blue-bg);
+  border-bottom: 1px solid var(--blue-line);
+  color: var(--blue);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.emulator-banner-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.emulator-banner strong {
+  font-weight: 700;
+}
+
 .page-main {
   flex: 1;
   width: 100%;
