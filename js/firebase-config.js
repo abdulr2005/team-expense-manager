@@ -24,13 +24,14 @@ import {
   getStorage,
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-storage.js';
 
-export const firebaseConfig = Object.freeze({
-  apiKey: 'YOUR_API_KEY',
-  authDomain: 'YOUR_PROJECT_ID.firebaseapp.com',
-  projectId: 'YOUR_PROJECT_ID',
-  storageBucket: 'YOUR_PROJECT_ID.appspot.com',
-  messagingSenderId: 'YOUR_MESSAGING_SENDER_ID',
-  appId: 'YOUR_APP_ID',
+
+export const defaultFirebaseConfig = Object.freeze({
+  apiKey: "AIzaSyAm0HtAg3lQ-A6cFGfzuPzX47iWp2hYWzI",
+  authDomain: "teamledger-e8300.firebaseapp.com",
+  projectId: "teamledger-e8300",
+  storageBucket: "teamledger-e8300.firebasestorage.app",
+  messagingSenderId: "196480857716",
+  appId: "1:196480857716:web:b723fe2004c7f1e4bc0321"
 });
 
 /**
