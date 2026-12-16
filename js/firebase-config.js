@@ -25,7 +25,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-storage.js';
 
 
-export const defaultFirebaseConfig = Object.freeze({
+export const firebaseConfig = Object.freeze({
   apiKey: "AIzaSyAm0HtAg3lQ-A6cFGfzuPzX47iWp2hYWzI",
   authDomain: "teamledger-e8300.firebaseapp.com",
   projectId: "teamledger-e8300",
