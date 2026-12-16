@@ -2,8 +2,6 @@
 
 A static, client-side **Team Expense Manager** for exactly **10 team members + 1 administrator**, built with **HTML5, CSS3, vanilla JavaScript (ES modules)**, **Firebase Web SDK** (Auth, Firestore, Storage), **Firebase Security Rules**, and **Tesseract.js** for OCR. Deployable on **GitHub Pages** — no backend server required.
 
-> ⚠️ **Firebase is NOT connected in this repository.** The app ships with an explicitly labelled **local demo backend** (`localStorage` + `IndexedDB`) so you can explore every screen immediately. See [Firebase Setup Checklist](#-firebase-setup-checklist) to connect a real Firebase project.
-
 ---
 
 ## ✨ Features
@@ -13,7 +11,7 @@ A static, client-side **Team Expense Manager** for exactly **10 team members + 1
 - **OCR invoice scanning**: Camera capture or JPG/PNG/WEBP upload → Tesseract.js (English + Arabic) → structured extraction (store, invoice number, date, line items, totals) → **mandatory human verification** with arithmetic validation (`qty × unit = lineTotal`, `Σlines = subtotal`, `subtotal + tax − discount = total`).
 - **Immutable financial records**: Approved expenses/verified payments are never edited. Corrections/reversals append `adjustments` documents. Audit log is append-only.
 - **Real-time dashboards**: KPI cards, member balance table, recent transactions, approval notifications via Firestore `onSnapshot` listeners.
-- **Professional responsive UI**: Sidebar navigation, summary cards, responsive tables, modals, invoice preview, OCR progress, status badges, demo-mode banner.
+- **Professional responsive UI**: Sidebar navigation, summary cards, responsive tables, modals, invoice preview, OCR progress, status badges.
 - **Security-first**: Server-enforced Firestore + Storage rules; active membership required; members create only own pending submissions; only admins review; no deletes; receipts/proofs private to owner + admin.
 - **Zero build step**: Runs directly from `file://` or any static host (GitHub Pages, Netlify, Vercel, Firebase Hosting).
 
@@ -24,14 +22,14 @@ A static, client-side **Team Expense Manager** for exactly **10 team members + 1
 ```
 team-expense-manager/
 ├── index.html              # Landing page (signed-in → dashboard, else → login)
-├── login.html              # Email/password + demo shortcuts
+├── login.html              # Email/password login
 ├── dashboard.html          # KPIs, member balances, activity, notifications
 ├── expenses.html           # Expense list, filters, submit expense (+ receipt)
 ├── payments.html           # Payment list, filters, submit payment (+ proof)
 ├── members.html            # Admin: member table, edit/deactivate/seat assign
 ├── invoice-scan.html       # Member: OCR scan → review form → submit
 ├── approvals.html          # Admin: 4 tabs (Expenses, Payments, Adjustments, Audit)
-├── profile.html            # Display name, project name, reset demo data
+├── profile.html            # Display name, project name, security
 │
 ├── css/
 │   ├── style.css           # Global tokens, layout, components, tables, forms
@@ -39,7 +37,7 @@ team-expense-manager/
 │   └── responsive.css      # Breakpoints ≤1024, ≤768, ≤480, ≤390
 │
 ├── js/
-│   ├── firebase-config.js  # Firebase init, dataMode (auto|firebase|demo), emulators
+│   ├── firebase-config.js  # Firebase init, config validation, emulators
 │   ├── auth.js             # Auth state, protected-page gate, shell, login/logout
 │   ├── database.js         # All Firestore/Storage writes (submit, review, adjust, audit)
 │   ├── permissions.js      # Role helpers, canEditMember, canReview, etc.
@@ -52,7 +50,6 @@ team-expense-manager/
 │   ├── invoice-ocr.js      # Tesseract.js worker, scan, parse, populate review
 │   ├── admin.js            # Approvals tabs, review dialog, adjustments, audit log
 │   ├── ocr-parser.js       # Pure regex/heuristic parser for Tesseract text
-│   └── demo-backend.js     # localStorage/IndexedDB demo backend (seed data)
 │
 ├── firebase/
 │   ├── firestore.rules     # Complete Firestore security rules
@@ -65,8 +62,7 @@ team-expense-manager/
 │
 ├── assets/
 │   ├── logo.svg
-│   ├── favicon.svg
-│   └── demo/               # 8 sample receipt/proof PNGs for demo mode
+│   └── favicon.svg
 │
 ├── firebase.json           # Emulator config (firestore, storage, no hosting)
 ├── firestore.indexes.json  # Required composite indexes
@@ -127,52 +123,22 @@ All verified in `js/calculations.js` → `calculateFinancials()` returning `{ re
 
 ---
 
-## 🚀 Quick Start (Demo Mode)
+## 🚀 Production Setup
 
-No Firebase project needed — the app runs entirely in the browser with a seeded demo dataset.
+### Prerequisites
 
-```bash
-# 1. Clone / download this repo
-# 2. Serve statically (any static server)
-npx serve .          # or: python -m http.server 8080
-# 3. Open http://localhost:3000 (or the port shown)
-```
-
-### Demo Credentials
-
-| Role | Email | Password |
-|------|-------|----------|
-| Admin | `admin@demo.local` | `Demo1234!` |
-| Member (Omar) | `omar@demo.local` | `Demo1234!` |
-
-Click **"Quick login"** buttons on `login.html` or use the credentials above.
-
-### Demo Data Seeded
-
-- 10 members (1 active admin + 9 active members, 1 inactive)
-- 6 approved expenses (total **EGP 7,222.50**)
-- 4 verified payments (total **EGP 3,472.25**)
-- 2 pending expenses, 2 pending payments, 1 rejected expense, 1 rejected payment
-- 1 manual credit adjustment (+EGP 50.00 for Karim)
-- Project: "Autonomous Rover Project", 10 seats, EGP
-
-All figures match the dashboard KPIs exactly.
-
----
-
-## 🔥 Firebase Setup Checklist
-
-**Complete every step below before claiming Firebase is connected.**
+- A Google account
+- GitHub account (for GitHub Pages deployment)
 
 ### 1. Create Firebase Project
 
-- [ ] Go to [Firebase Console](https://console.firebase.google.com/) → **Add project** → name it (e.g., `team-ledger-prod`)
-- [ ] Disable Google Analytics (optional)
+1. Go to [Firebase Console](https://console.firebase.google.com/) → **Add project** → name it (e.g., `team-ledger-prod`)
+2. Disable Google Analytics (optional)
 
 ### 2. Enable Authentication
 
-- [ ] **Authentication** → **Sign-in method** → **Email/Password** → **Enable**
-- [ ] **Authentication** → **Settings** → **Authorized domains** → add `your-username.github.io` (for GitHub Pages)
+1. **Authentication** → **Sign-in method** → **Email/Password** → **Enable**
+2. **Authentication** → **Settings** → **Authorized domains** → add `your-username.github.io` (for GitHub Pages)
 
 ### 3. Provision Users (Admin + 10 Members)
 
@@ -187,8 +153,8 @@ Copy each generated **UID** — you need them for step 5.
 
 ### 4. Enable Firestore & Storage
 
-- [ ] **Firestore Database** → **Create database** → **Start in production mode** → choose region
-- [ ] **Storage** → **Get started** → **Start in production mode** → same region
+1. **Firestore Database** → **Create database** → **Start in production mode** → choose region
+2. **Storage** → **Get started** → **Start in production mode** → same region
 
 ### 5. Create `users/{uid}` Documents
 
@@ -218,9 +184,9 @@ In **Firestore** → **Data**, create collection `users` with **11 documents** (
 }
 ```
 
-- [ ] Exactly **one admin** with `memberNumber: 0`
-- [ ] Exactly **10 members** with `memberNumber: 1` … `10` (unique)
-- [ ] All `active: true`
+- Exactly **one admin** with `memberNumber: 0`
+- Exactly **10 members** with `memberNumber: 1` … `10` (unique)
+- All `active: true`
 
 ### 6. Create `projectSettings/global`
 
@@ -239,18 +205,17 @@ In **Firestore** → **Data**, create collection `users` with **11 documents** (
 Open `js/firebase-config.js` and replace the placeholder config:
 
 ```js
-const firebaseConfig = {
+export const firebaseConfig = Object.freeze({
   apiKey: "YOUR_API_KEY",
   authDomain: "your-project.firebaseapp.com",
   projectId: "your-project-id",
   storageBucket: "your-project.appspot.com",
   messagingSenderId: "123456789",
   appId: "1:123456789:web:abcdef123456"
-};
+});
 ```
 
-- [ ] Get these values from **Project Settings** → **General** → **Your apps** → **Web app (</>)**
-- [ ] Set `dataMode: 'firebase'` (or leave `'auto'` — it detects non-placeholder values)
+- Get these values from **Project Settings** → **General** → **Your apps** → **Web app (</>)**
 
 ### 8. Deploy Security Rules
 
@@ -302,7 +267,7 @@ Indexes defined in `firestore.indexes.json`:
 npx serve .
 # Open http://localhost:3000
 # Login with a real provisioned account
-# Verify: demo banner disappears, data persists across reloads
+# Verify: configuration error disappears, data persists across reloads
 ```
 
 ---
@@ -325,22 +290,11 @@ Requires **JRE 21** (`java -version` → 21.x).
 # From repo root
 firebase emulators:exec --project demo-teamledger \
   --config firebase.json --only firestore,storage \
-  "node C:/Users/abdul/AppData/Local/Temp/opencode/fb/rules-test.mjs"
+  "node tests/rules-test.mjs"
 # Expected: 184 pass / 0 fail
 ```
 
 See `tests/security-test-cases.md` for the full rule→test mapping.
-
-### Browser E2E (Playwright)
-
-```bash
-# From repo root (requires Playwright + Chromium)
-cd C:/Users/abdul/AppData/Local/Temp/opencode/pw
-node smoke2.mjs
-# Verifies: role gates, navigation, dashboard KPIs, table fit, no console errors
-```
-
-Screenshots saved to `pw/shots/`.
 
 ---
 
@@ -350,7 +304,7 @@ Screenshots saved to `pw/shots/`.
 # 1. Initialize git (if not already)
 git init
 git add .
-git commit -m "TeamLedger: complete static app with demo backend"
+git commit -m "TeamLedger: production-ready static app"
 
 # 2. Create public repo & push (requires gh CLI auth)
 gh auth refresh -h github.com -u YOUR_USERNAME
@@ -361,46 +315,35 @@ gh repo create YOUR_USERNAME/team-expense-manager --public --source=. --remote=o
 #    https://YOUR_USERNAME.github.io/team-expense-manager/
 ```
 
-> The repo includes `.nojekyll` so GitHub Pages serves dotfiles (`.well-known`, etc.) correctly.
+> The repo includes `.nojekyll` so GitHub Pages serves dotfiles correctly.
 > `firebase.json` intentionally omits `hosting` — GitHub Pages is the host.
 
 ---
 
 ## ⚙️ Configuration Options
 
-### `js/firebase-config.js` — `dataMode`
+### `js/firebase-config.js` — `appConfig`
 
-| Value | Behavior |
-|-------|----------|
-| `'auto'` (default) | Uses Firebase SDK only when **all** config values are non-placeholder; otherwise demo backend |
-| `'firebase'` | Forces Firebase SDK; throws if config is placeholder |
-| `'demo'` | Forces local demo backend (localStorage + IndexedDB) |
+| Option | Description |
+|--------|-------------|
+| `useEmulators` | Connect to local Firebase Emulator Suite (development/testing) |
+| `emulatorHost` | Emulator host (default: `127.0.0.1`) |
+| `authEmulatorPort` | Auth emulator port (default: 9099) |
+| `firestoreEmulatorPort` | Firestore emulator port (default: 8080) |
+| `storageEmulatorPort` | Storage emulator port (default: 9199) |
+| `teamSize` | Number of member seats (default: 10, fixed by rules) |
+| `currency` | Display currency (default: `EGP`, fixed by rules) |
 
 ### Runtime Override (Tests / Emulators)
 
 ```html
 <script>
   window.__TEAM_EXPENSE_CONFIG__ = {
-    dataMode: 'firebase',
-    useEmulators: true,
-    emulatorHost: '127.0.0.1',
-    emulatorPorts: { auth: 9099, firestore: 8080, storage: 9199 }
+    firebaseConfig: { /* your config */ },
+    appConfig: { useEmulators: true, emulatorHost: '127.0.0.1', ... }
   };
 </script>
 ```
-
----
-
-## 📸 Demo Assets
-
-`assets/demo/` contains 8 generated PNGs for demo-mode receipt/proof previews:
-
-```
-receipt-exp-1.png  receipt-exp-2.png  receipt-exp-3.png  receipt-exp-6.png  receipt-exp-7.png
-proof-pay-7.png    proof-pay-8.png    proof-pay-9.png
-```
-
-Generated via a one-off PowerShell script (`System.Drawing`); committed to repo for offline demo.
 
 ---
 
@@ -424,7 +367,6 @@ All five URLs verified **HTTP 200**. No npm dependencies in browser — pure ES 
 - **Protected pages** (`dashboard.html`, `expenses.html`, …) share a shell (`#app-shell`, `#sidebar-root`, `#page-gate`, `#page-content`) and call `initProtectedPage({ page })` from their module.
 - **Landing/Login/Profile** auto-initialize from `body[data-page]` inside `auth.js`.
 - **Deep-link approval reviews**: `approvals.html?tab=expenses&review=exp-123&type=expense` → `admin.js` consumes and strips via `history.replaceState()`.
-- **Demo backend** (`js/demo-backend.js`) mirrors Firestore API surface (`collection`, `doc`, `set`, `update`, `get`, `onSnapshot`) against `localStorage` + `IndexedDB` (`teamledger-demo-files`).
 - **Audit log IDs** are deterministic: `expense_{id}_submitted`, `expense_{id}_approved`, `payment_{id}_verified`, `adjustment_{id}_created`, etc.
 
 ---
@@ -433,7 +375,6 @@ All five URLs verified **HTTP 200**. No npm dependencies in browser — pure ES 
 
 | Area | Limitation |
 |------|------------|
-| **Firebase not connected** | This repo ships with demo backend only. Follow the checklist above to connect. |
 | **Member seat uniqueness** | Enforced in app layer (`js/members.js`), not in rules (Firestore rules cannot enforce cross-doc uniqueness). |
 | **Already-reversed check** | App-layer only (`js/admin.js`). |
 | **Future-dated purchases/payments** | App-layer validation only. |
