@@ -267,8 +267,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         iconName: hasAny ? 'filter' : 'users',
         title: hasAny ? 'No accounts match these filters' : 'No accounts yet',
         message: hasAny
-          ? 'Try clearing the search or switching back to “Everyone”.'
-          : 'Provision the Firebase Authentication accounts and matching users documents, or restore the demo data from Profile in demo mode.',
+          ? 'Try clearing the search or switching back to "Everyone".'
+          : 'Provision the Firebase Authentication accounts and matching users documents in the Firebase Console.',
       });
       return;
     }

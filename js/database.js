@@ -1,8 +1,8 @@
 /**
  * Data access layer.
  *
- * Every page talks to Firestore/Storage (or the local demo backend) through
- * this module. Firestore queries are kept to simple collection listeners so
+ * Every page talks to Firestore/Storage through this module.
+ * Firestore queries are kept to simple collection listeners so
  * that no composite indexes are required. Security is enforced by Firebase
  * Security Rules, not by this file.
  */
@@ -27,10 +27,9 @@ import {
 import {
   firebaseDbInstance as db,
   firebaseStorageInstance as storage,
-  isDemoMode,
-  runtime,
+  isConfigComplete,
+  isEmulatorMode,
 } from './firebase-config.js';
-import { demoBackend } from './demo-backend.js';
 import {
   ADJUSTMENT_TYPES,
   PAYMENT_METHODS,
@@ -41,8 +40,7 @@ import {
   validatePaymentDraft,
 } from './calculations.js';
 
-export const DEMO_MODE = isDemoMode;
-export const DATA_RUNTIME = runtime;
+export const DATA_RUNTIME = { mode: isEmulatorMode ? 'emulator' : 'firebase', configComplete: isConfigComplete };
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -173,10 +171,6 @@ function prepareOcrFields(draft) {
   };
 }
 
-function buildOcrFieldsForDemo(ocrFields) {
-  return ocrFields ? { ...ocrFields } : {};
-}
-
 function buildOcrFieldsForFirestore(ocrFields) {
   if (!ocrFields) return {};
   return {
@@ -191,7 +185,6 @@ function buildOcrFieldsForFirestore(ocrFields) {
 // ---------------------------------------------------------------------------
 
 function subscribeCollection(name, callback, onError) {
-  if (isDemoMode) return demoBackend.subscribe(name, callback);
   return onSnapshot(
     collection(db, name),
     (snapshot) => callback(docsFromSnapshot(snapshot)),
@@ -223,7 +216,6 @@ export function subscribeAuditLogs(callback, onError) {
 }
 
 export function subscribeProjectSettings(callback, onError) {
-  if (isDemoMode) return demoBackend.subscribe('projectSettings', callback);
   return onSnapshot(
     doc(db, 'projectSettings', 'global'),
     (snapshot) => callback(snapshot.exists() ? { id: snapshot.id, ...snapshot.data() } : null),
@@ -235,14 +227,6 @@ export function subscribeProjectSettings(callback, onError) {
 }
 
 export async function getProjectSettings() {
-  if (isDemoMode) {
-    return new Promise((resolve) => {
-      const unsubscribe = demoBackend.subscribe('projectSettings', (settings) => {
-        unsubscribe();
-        resolve({ ...DEFAULT_SETTINGS, ...(settings || {}) });
-      });
-    });
-  }
   try {
     const snapshot = await getDoc(doc(db, 'projectSettings', 'global'));
     return { ...DEFAULT_SETTINGS, ...(snapshot.exists() ? snapshot.data() : {}) };
@@ -257,12 +241,6 @@ export async function getProjectSettings() {
 
 async function uploadPrivateFile(path, file, onProgress) {
   validateAttachmentFile(file);
-  if (isDemoMode) {
-    onProgress?.(0.35);
-    await demoBackend.uploadFile(path, file);
-    onProgress?.(1);
-    return path;
-  }
   const storageRef = ref(storage, path);
   await new Promise((resolve, reject) => {
     const task = uploadBytesResumable(storageRef, file, {
@@ -286,11 +264,10 @@ async function uploadPrivateFile(path, file, onProgress) {
 export async function getReceiptUrl(path) {
   if (!path) throw new Error('No receipt image is attached to this record.');
   try {
-    const blob = isDemoMode ? await demoBackend.getFile(path) : await getBlob(ref(storage, path));
+    const blob = await getBlob(ref(storage, path));
     if (!blob) throw new Error('The file could not be found in storage.');
     return URL.createObjectURL(blob);
   } catch (error) {
-    if (isDemoMode) throw new Error(error.message || 'The demo file could not be loaded.');
     throw new Error(friendlyFirebaseError(error, 'The receipt image could not be loaded.'));
   }
 }
@@ -312,15 +289,6 @@ export async function submitExpense(actor, draft, receiptFile, handlers = {}) {
     ocrFields = prepareOcrFields(draft);
   } catch (error) {
     throw new Error(error.message);
-  }
-
-  if (isDemoMode) {
-    return demoBackend.submitExpense(
-      actor,
-      { ...validation.sanitized, ...buildOcrFieldsForDemo(ocrFields) },
-      receiptFile,
-      handlers
-    );
   }
 
   const expenseRef = doc(collection(db, 'expenses'));
@@ -373,10 +341,6 @@ export async function reviewExpense(actor, expense, decision, note = '') {
     throw new Error('Enter a rejection reason (at least 3 characters).');
   }
 
-  if (isDemoMode) {
-    return demoBackend.reviewExpense(actor, expense.id, decision, reviewNote);
-  }
-
   const label = decision === 'approved' ? 'Approved' : 'Rejected';
   const sourceLabel =
     expense.paymentSource === 'personal' ? 'a personally paid expense' : 'a shared-funds expense';
@@ -416,10 +380,6 @@ export async function submitPayment(actor, draft, proofFile, handlers = {}) {
   const validation = validatePaymentDraft({ ...draft, memberId: actor.uid });
   if (!validation.valid) throw new Error(validation.errors.join(' '));
   if (proofFile) validateAttachmentFile(proofFile);
-
-  if (isDemoMode) {
-    return demoBackend.submitPayment(actor, validation.sanitized, proofFile, handlers);
-  }
 
   const paymentRef = doc(collection(db, 'payments'));
   const paymentId = paymentRef.id;
@@ -470,10 +430,6 @@ export async function reviewPayment(actor, payment, decision, note = '') {
     throw new Error('Enter a rejection reason (at least 3 characters).');
   }
 
-  if (isDemoMode) {
-    return demoBackend.reviewPayment(actor, payment.id, decision, reviewNote);
-  }
-
   const methodLabel = PAYMENT_METHODS[payment.paymentMethod] || 'payment';
   const label = decision === 'verified' ? 'Verified' : 'Rejected';
   const audit = auditPayload(actor, {
@@ -510,10 +466,6 @@ export async function createAdjustment(actor, draft) {
   const validation = validateAdjustmentDraft(draft);
   if (!validation.valid) throw new Error(validation.errors.join(' '));
   const sanitized = validation.sanitized;
-
-  if (isDemoMode) {
-    return demoBackend.createAdjustment(actor, sanitized);
-  }
 
   let member;
   let existingExpenses;
@@ -610,7 +562,6 @@ export async function updateOwnProfile(actor, patch) {
   if (displayName.length < 2 || displayName.length > 80) {
     throw new Error('Display name must be 2–80 characters.');
   }
-  if (isDemoMode) return demoBackend.updateOwnProfile(actor, { displayName });
   try {
     await updateDoc(doc(db, 'users', actor.uid), {
       displayName,
@@ -629,8 +580,6 @@ export async function adminUpdateMember(actor, targetUid, patch) {
   const incomingKeys = Object.keys(patch || {}).filter((key) => allowedKeys.includes(key));
   if (incomingKeys.length === 0) throw new Error('No changes to save.');
   if (incomingKeys.some((key) => patch[key] === undefined)) throw new Error('Invalid member update.');
-
-  if (isDemoMode) return demoBackend.adminUpdateMember(actor, targetUid, patch);
 
   let targetSnap;
   let usersSnap;
@@ -711,7 +660,6 @@ export async function updateProjectSettings(actor, patch) {
   if (projectName.length < 2 || projectName.length > 80) {
     throw new Error('Project name must be 2–80 characters.');
   }
-  if (isDemoMode) return demoBackend.updateProjectSettings(actor, { projectName });
 
   let previousSettings;
   try {
@@ -733,7 +681,7 @@ export async function updateProjectSettings(actor, patch) {
     action: 'settings.updated',
     targetId: 'global',
     targetLabel: 'Project settings',
-    summary: `Renamed the project from “${previousSettings?.projectName || 'Unnamed'}” to “${projectName}”.`,
+    summary: `Renamed the project from "${previousSettings?.projectName || 'Unnamed'}" to "${projectName}".`,
   });
 
   try {
@@ -748,12 +696,10 @@ export async function updateProjectSettings(actor, patch) {
 }
 
 export function resetDemoData() {
-  if (!isDemoMode) throw new Error('Demo data can only be reset in demo mode.');
-  return demoBackend.reset();
+  throw new Error('Demo data reset is not available in production mode.');
 }
 
 export async function setProjectSettingsDoc(data) {
   // Utility for setup tooling; not used by the UI.
-  if (isDemoMode) throw new Error('Not available in demo mode.');
   await setDoc(doc(db, 'projectSettings', 'global'), data);
 }

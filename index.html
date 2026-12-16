@@ -33,7 +33,7 @@
       </nav>
     </header>
 
-    <!-- Mode notice: filled in by auth.js (demo preview or config needed) -->
+    <!-- Mode notice: filled in by auth.js (config needed or emulator mode) -->
     <div class="landing-mode-note" data-landing-mode-note role="status" hidden></div>
 
     <!-- Hero -->
@@ -69,28 +69,28 @@
         </div>
       </div>
 
-      <!-- Ledger preview illustration (static sample figures mirror the demo data) -->
-      <div class="ledger-preview" role="img" aria-label="Sample TeamLedger dashboard preview showing total project expenses of EGP 7,222.50, 10 equal shares of EGP 722.25, and member balances.">
+      <!-- Ledger preview illustration (shows the financial model) -->
+      <div class="ledger-preview" role="img" aria-label="Sample TeamLedger dashboard preview showing the financial model with equal shares across 10 seats.">
         <div class="preview-top">
           <span class="preview-dots" aria-hidden="true"><span></span><span></span><span></span></span>
-          <span class="preview-title">TeamLedger · Dashboard preview</span>
+          <span class="preview-title">TeamLedger · Financial model</span>
         </div>
         <div class="preview-card-grid">
           <div class="preview-stat is-primary">
             <span>Total project expenses</span>
-            <strong>EGP 7,222.50</strong>
+            <strong>EGP 0.00</strong>
           </div>
           <div class="preview-stat">
             <span>Required share · 10 seats</span>
-            <strong>EGP 722.25</strong>
+            <strong>EGP 0.00</strong>
           </div>
           <div class="preview-stat">
             <span>Verified payments</span>
-            <strong>EGP 3,472.25</strong>
+            <strong>EGP 0.00</strong>
           </div>
           <div class="preview-stat">
             <span>Approved personal advances</span>
-            <strong>EGP 4,327.50</strong>
+            <strong>EGP 0.00</strong>
           </div>
         </div>
         <div class="preview-list">
@@ -99,30 +99,30 @@
               <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5.2c0 4.6 3.2 8.2 7.5 9.8 4.3-1.6 7.5-5.2 7.5-9.8V6L12 3Z"/><path d="m9 12 2 2 4-4"/></svg>
             </span>
             <span class="preview-row-copy">
-              <strong>Mona · sensor kit</strong>
-              <span>Personally paid · waiting for approval</span>
+              <strong>Submit an expense</strong>
+              <span>Personally paid or shared funds — reviewed by admin</span>
             </span>
-            <span class="preview-row-amount">EGP 1,250.00</span>
+            <span class="preview-row-amount">Pending</span>
           </div>
           <div class="preview-row">
             <span class="preview-row-icon" aria-hidden="true">
               <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg>
             </span>
             <span class="preview-row-copy">
-              <strong>Karim · cash contribution</strong>
-              <span>Verified payment · counts toward credit</span>
+              <strong>Record a payment</strong>
+              <span>Cash, bank transfer, InstaPay, mobile wallet — verified by admin</span>
             </span>
-            <span class="preview-row-amount">EGP 600.00</span>
+            <span class="preview-row-amount">Pending</span>
           </div>
           <div class="preview-row">
             <span class="preview-row-icon" aria-hidden="true">
               <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Z"/><path d="M14 3v6h6"/></svg>
             </span>
             <span class="preview-row-copy">
-              <strong>Invoice scan · verified by member</strong>
-              <span>OCR draft reviewed beside original image</span>
+              <strong>Invoice scan (OCR)</strong>
+              <span>Capture or upload a receipt — review extracted fields beside the original</span>
             </span>
-            <span class="preview-row-amount">Pending</span>
+            <span class="preview-row-amount">On device</span>
           </div>
         </div>
       </div>
@@ -141,7 +141,7 @@
             <svg class="icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
           </span>
           <h3>Live dashboard</h3>
-          <p>Total project expenses, verified payments, approved personal advances, pending queues, outstanding amount and reimbursement credits — plus each member’s remaining balance, updated in real time.</p>
+          <p>Total project expenses, verified payments, approved personal advances, pending queues, outstanding amount and reimbursement credits — plus each member's remaining balance, updated in real time.</p>
         </article>
         <article class="feature-card">
           <span class="feature-icon" aria-hidden="true">
@@ -162,7 +162,7 @@
             <svg class="icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18"/><circle cx="16.5" cy="15" r="1"/></svg>
           </span>
           <h3>Payments &amp; verification</h3>
-          <p>Members record cash, bank transfers, InstaPay, mobile wallet or other contributions with optional proof images. Only verified payments count toward a member’s credit — the administrator checks each one.</p>
+          <p>Members record cash, bank transfers, InstaPay, mobile wallet or other contributions with optional proof images. Only verified payments count toward a member's credit — the administrator checks each one.</p>
         </article>
         <article class="feature-card">
           <span class="feature-icon" aria-hidden="true">
@@ -202,7 +202,7 @@
         <article class="step-card">
           <span class="step-number">3</span>
           <h3>Balances recalculate</h3>
-          <p>Approved expenses and verified payments count toward the ledger. Each member’s remaining balance is their equal share minus verified payments, approved personal advances and credit adjustments.</p>
+          <p>Approved expenses and verified payments count toward the ledger. Each member's remaining balance is their equal share minus verified payments, approved personal advances and credit adjustments.</p>
         </article>
         <article class="step-card">
           <span class="step-number">4</span>
@@ -217,7 +217,7 @@
       <div class="landing-section-head">
         <p class="eyebrow">Two roles, clearly separated</p>
         <h2 id="roles-title">Built for ten member seats and one administrator</h2>
-        <p>Roles live in each user’s protected profile document and can only be changed by an administrator in the Firebase console — never from the app.</p>
+        <p>Roles live in each user's protected profile document and can only be changed by an administrator in the Firebase console — never from the app.</p>
       </div>
       <div class="role-grid">
         <article class="role-card is-admin">
@@ -271,7 +271,7 @@
           <p style="margin-top: 10px;">
             <strong>Member credit</strong> = verified payments + approved personally paid purchases + credit adjustments.
             <br />
-            <strong>Remaining balance</strong> = required share − credit. A positive balance is still owed by the member; a negative balance is a reimbursement due to them. Shared-fund purchases add to project expenses but never to a member’s personal credit.
+            <strong>Remaining balance</strong> = required share − credit. A positive balance is still owed by the member; a negative balance is a reimbursement due to them. Shared-fund purchases add to project expenses but never to a member's personal credit.
           </p>
           <ol class="setup-steps">
             <li><span><strong>Firebase console:</strong> create a project, enable Email/Password Auth, Firestore and Storage.</span></li>
@@ -289,15 +289,11 @@ invoice-scan.html     approvals.html       profile.html
 
 js/        auth, database, permissions, calculations,
            dashboard, expenses, payments, members,
-           invoice-ocr, ocr-parser, admin, ui, demo-backend
+           invoice-ocr, ocr-parser, admin, ui
 css/       style, dashboard, responsive
 firebase/  firestore.rules, storage.rules
 tests/     calculations.test.mjs, ocr-parser.test.mjs,
            security-test-cases.md</code></pre>
-          <p style="margin-top: 14px;">
-            Without Firebase credentials the site opens in a clearly labelled <strong>local demo mode</strong> so the
-            full workflow can be explored with sample data stored only in your browser.
-          </p>
         </div>
       </div>
     </section>

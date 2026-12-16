@@ -570,47 +570,16 @@ a:hover {
   background: currentColor;
 }
 
-.mode-chip-demo {
-  background: var(--amber-bg);
-  color: var(--amber);
-  border-color: var(--amber-line);
+.mode-chip-emulator {
+  background: var(--blue-bg);
+  color: var(--blue);
+  border-color: var(--blue-line);
 }
 
 .mode-chip-live {
   background: var(--green-bg);
   color: var(--green);
   border-color: var(--green-line);
-}
-
-.demo-banner {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  padding: 8px 24px;
-  background: #fff7e8;
-  border-bottom: 1px solid #f3d9a7;
-  color: #7a4708;
-  font-size: 0.8rem;
-  line-height: 1.45;
-  text-align: center;
-}
-
-.demo-banner-icon {
-  display: inline-flex;
-  flex-shrink: 0;
-}
-
-.demo-banner strong {
-  font-weight: 700;
-}
-
-.demo-banner a {
-  color: #7a4708;
-  font-weight: 600;
-  text-decoration: underline;
-  margin-left: 4px;
-  white-space: nowrap;
 }
 
 .page-main {
@@ -2699,71 +2668,6 @@ dialog.modal > form > .modal-body {
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
-}
-
-.demo-panel {
-  margin-top: 20px;
-  padding: 15px;
-  border-radius: 14px;
-  border: 1px dashed #e3bf7a;
-  background: #fffaf0;
-}
-
-.demo-panel-title {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: #7a4708;
-}
-
-.demo-panel p {
-  margin-top: 5px;
-  font-size: 0.77rem;
-  color: #8a5a18;
-  line-height: 1.5;
-}
-
-.demo-credentials {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin: 11px 0;
-}
-
-.demo-credential {
-  padding: 8px 10px;
-  border-radius: 9px;
-  background: #fff;
-  border: 1px solid #f0dcb6;
-  font-size: 0.72rem;
-  line-height: 1.45;
-  color: #7a4708;
-  min-width: 0;
-}
-
-.demo-credential strong {
-  display: block;
-  font-size: 0.68rem;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  color: #9a6a24;
-}
-
-.demo-credential code {
-  display: block;
-  font-family: var(--mono);
-  font-size: 0.71rem;
-  color: #5a3506;
-  overflow-wrap: anywhere;
-  margin-top: 2px;
-}
-
-.demo-buttons {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
 }
 
 .auth-mode-note {

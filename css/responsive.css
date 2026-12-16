@@ -268,13 +268,6 @@
     display: none;
   }
 
-  .demo-banner {
-    justify-content: flex-start;
-    padding: 8px 15px;
-    text-align: left;
-    font-size: 0.76rem;
-  }
-
   .form-grid,
   .form-grid-3 {
     grid-template-columns: 1fr;
@@ -535,11 +528,6 @@
   }
 
   .totals-panel {
-    grid-template-columns: 1fr;
-  }
-
-  .demo-credentials,
-  .demo-buttons {
     grid-template-columns: 1fr;
   }
 

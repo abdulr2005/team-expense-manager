@@ -111,39 +111,6 @@
           </button>
         </form>
 
-        <!-- Shown only when Firebase is not configured (local demo mode) -->
-        <div class="demo-panel" id="demo-panel" hidden>
-          <p class="demo-panel-title">
-            <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="8" r=".7" fill="currentColor"/></svg>
-            <span>Local demo accounts (not real Firebase accounts)</span>
-          </p>
-          <p>This deployment is not connected to Firebase yet, so sign-in is simulated in this browser with sample data. Use a shortcut below or type the credentials.</p>
-          <div class="demo-credentials">
-            <div class="demo-credential">
-              <strong>Administrator</strong>
-              <code id="demo-admin-email">admin@demo.local</code>
-            </div>
-            <div class="demo-credential">
-              <strong>Team member</strong>
-              <code id="demo-member-email">omar@demo.local</code>
-            </div>
-            <div class="demo-credential" style="grid-column: 1 / -1;">
-              <strong>Shared demo password</strong>
-              <code id="demo-password-label">Demo1234!</code>
-            </div>
-          </div>
-          <div class="demo-buttons">
-            <button type="button" class="btn btn-secondary btn-sm" data-demo-login="member">
-              <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>
-              <span>Sign in as member</span>
-            </button>
-            <button type="button" class="btn btn-secondary btn-sm" data-demo-login="admin">
-              <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.2c0 4.6 3.2 8.2 7.5 9.8 4.3-1.6 7.5-5.2 7.5-9.8V6L12 3Z"/><path d="m9 12 2 2 4-4"/></svg>
-              <span>Sign in as admin</span>
-            </button>
-          </div>
-        </div>
-
         <p class="helper-note" style="margin-top: 18px;">
           <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
           <span>Accounts are created by an administrator in the Firebase console. Ask them if you need access or a password reset.</span>

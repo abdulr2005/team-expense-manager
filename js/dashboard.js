@@ -147,7 +147,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const items = [];
     if (f.memberRows.length !== 10) {
       items.push(
-        `<strong>Roster incomplete.</strong> ${plural(f.memberRows.length, 'member record')} found for 10 seats — required shares are still split across 10 seats, so ${escapeHtml(formatPiastres(f.unassignedShare))} is currently unassigned. Provision accounts in the Firebase Console${isDemoNote()}.`
+        `<strong>Roster incomplete.</strong> ${plural(f.memberRows.length, 'member record')} found for 10 seats — required shares are still split across 10 seats, so ${escapeHtml(formatPiastres(f.unassignedShare))} is currently unassigned. Provision accounts in the Firebase Console.`
       );
     }
     if (f.activeMemberCount !== 10) {
@@ -172,10 +172,6 @@ document.addEventListener('DOMContentLoaded', async () => {
           `<div class="banner-strip banner-strip-warning" role="status">${icon('alert', 17)}<div>${html}</div></div>`
       )
       .join('');
-  }
-
-  function isDemoNote() {
-    return ctx.isDemo ? ' or restore the sample roster in demo mode' : '';
   }
 
   function renderKpis(f) {
@@ -275,7 +271,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       memberBalances.innerHTML = emptyStateHtml({
         iconName: 'users',
         title: 'No member seats yet',
-        message: 'Provision the 10 team member accounts in the Firebase Console (or restore the demo data) to calculate shares.',
+        message: 'Provision the 10 team member accounts in the Firebase Console to calculate shares.',
       });
       if (balancesFoot) balancesFoot.textContent = '';
       return;

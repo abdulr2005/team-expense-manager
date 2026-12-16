@@ -3,9 +3,8 @@
  *
  * 1. Create a Firebase web app in the Firebase Console.
  * 2. Copy the web app's config object into `firebaseConfig` below.
- * 3. Set `dataMode` to 'firebase' for production (the default 'auto' uses
- *    Firebase whenever every required config value is filled in, and falls
- *    back to the clearly labelled local demo mode when it is not).
+ * 3. The application requires a complete Firebase configuration to run.
+ *    There is no local demo fallback in production.
  *
  * Firebase Web API keys are public identifiers, not secrets. Access control
  * is enforced by the Security Rules in /firebase and by Firebase itself.
@@ -25,7 +24,7 @@ import {
   getStorage,
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-storage.js';
 
-export const defaultFirebaseConfig = Object.freeze({
+export const firebaseConfig = Object.freeze({
   apiKey: 'YOUR_API_KEY',
   authDomain: 'YOUR_PROJECT_ID.firebaseapp.com',
   projectId: 'YOUR_PROJECT_ID',
@@ -37,15 +36,9 @@ export const defaultFirebaseConfig = Object.freeze({
 /**
  * Application settings.
  *
- * dataMode:
- *   'auto'     - Firebase when firebaseConfig is complete, demo otherwise.
- *   'firebase' - Require Firebase; show a configuration error if incomplete.
- *   'demo'     - Force the local browser demo (never use in production).
- *
- * useEmulators - Connect to local Firebase Emulator Suite (development/testing).
+ * useEmulators - Connect to local Firebase Emulator Suite (development/testing only).
  */
-export const defaultAppConfig = Object.freeze({
-  dataMode: 'auto',
+export const appConfig = Object.freeze({
   useEmulators: false,
   emulatorHost: '127.0.0.1',
   authEmulatorPort: 9099,
@@ -59,17 +52,17 @@ export const defaultAppConfig = Object.freeze({
 // module loads. It is never persisted and does not change server security.
 const override = (typeof globalThis !== 'undefined' && globalThis.__TEAM_EXPENSE_CONFIG__) || {};
 
-export const firebaseConfig = Object.freeze({
-  ...defaultFirebaseConfig,
+export const resolvedFirebaseConfig = Object.freeze({
+  ...firebaseConfig,
   ...(override.firebaseConfig || {}),
 });
 
-export const appConfig = Object.freeze({
-  ...defaultAppConfig,
+export const resolvedAppConfig = Object.freeze({
+  ...appConfig,
   ...(override.appConfig || {}),
 });
 
-export function isFirebaseConfigComplete(config = firebaseConfig) {
+export function isFirebaseConfigComplete(config = resolvedFirebaseConfig) {
   const required = ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'appId'];
   return required.every((key) => {
     const value = config?.[key];
@@ -83,56 +76,29 @@ export function isFirebaseConfigComplete(config = firebaseConfig) {
   });
 }
 
-function resolveRuntime() {
-  const requested = String(appConfig.dataMode || 'auto').toLowerCase();
-  const configComplete = isFirebaseConfigComplete(firebaseConfig);
-
-  if (requested === 'demo') return { mode: 'demo', requested, configComplete, configError: null };
-  if (requested === 'firebase' && !configComplete) {
-    return {
-      mode: 'config-error',
-      requested,
-      configComplete,
-      configError:
-        'Firebase mode is selected but firebaseConfig still contains placeholder values. Update js/firebase-config.js.',
-    };
-  }
-  if (requested === 'auto' && !configComplete) {
-    return { mode: 'demo', requested, configComplete, configError: null };
-  }
-  if (requested !== 'auto' && requested !== 'firebase') {
-    return {
-      mode: 'config-error',
-      requested,
-      configComplete,
-      configError: `Unknown dataMode "${appConfig.dataMode}". Use 'auto', 'firebase', or 'demo'.`,
-    };
-  }
-  return { mode: 'firebase', requested, configComplete, configError: null };
-}
-
-export const runtime = Object.freeze(resolveRuntime());
-export const isDemoMode = runtime.mode === 'demo';
-export const isFirebaseMode = runtime.mode === 'firebase';
-
 let firebaseApp = null;
 let firebaseAuth = null;
 let firebaseDb = null;
 let firebaseStorage = null;
 
-if (isFirebaseMode) {
-  firebaseApp = initializeApp(firebaseConfig);
+const configComplete = isFirebaseConfigComplete();
+
+if (!configComplete && !resolvedAppConfig.useEmulators) {
+  // Configuration error will be handled by the UI layer
+  console.warn('Firebase configuration incomplete. Update js/firebase-config.js with your project credentials.');
+} else {
+  firebaseApp = initializeApp(resolvedFirebaseConfig);
   firebaseAuth = getAuth(firebaseApp);
   firebaseDb = getFirestore(firebaseApp);
   firebaseStorage = getStorage(firebaseApp);
 
-  if (appConfig.useEmulators) {
-    const host = appConfig.emulatorHost || '127.0.0.1';
-    connectAuthEmulator(firebaseAuth, `http://${host}:${appConfig.authEmulatorPort || 9099}`, {
+  if (resolvedAppConfig.useEmulators) {
+    const host = resolvedAppConfig.emulatorHost || '127.0.0.1';
+    connectAuthEmulator(firebaseAuth, `http://${host}:${resolvedAppConfig.authEmulatorPort || 9099}`, {
       disableWarnings: true,
     });
-    connectFirestoreEmulator(firebaseDb, host, appConfig.firestoreEmulatorPort || 8080);
-    connectStorageEmulator(firebaseStorage, host, appConfig.storageEmulatorPort || 9199);
+    connectFirestoreEmulator(firebaseDb, host, resolvedAppConfig.firestoreEmulatorPort || 8080);
+    connectStorageEmulator(firebaseStorage, host, resolvedAppConfig.storageEmulatorPort || 9199);
   }
 }
 
@@ -140,3 +106,6 @@ export const firebaseAppInstance = firebaseApp;
 export const firebaseAuthInstance = firebaseAuth;
 export const firebaseDbInstance = firebaseDb;
 export const firebaseStorageInstance = firebaseStorage;
+
+export const isConfigComplete = configComplete;
+export const isEmulatorMode = resolvedAppConfig.useEmulators;

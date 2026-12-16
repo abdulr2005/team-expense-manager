@@ -1,11 +1,9 @@
 /**
  * Authentication, route protection and shared application shell.
  *
- * Firebase mode uses Firebase Authentication + the users/{uid} membership
- * document. Demo mode mirrors the same flow against browser storage.
- * In both modes an active membership document is required before any page
- * content is revealed, and Firestore/Storage Rules enforce the same on reads
- * and writes.
+ * Uses Firebase Authentication + the users/{uid} membership document.
+ * An active membership document is required before any page content is revealed,
+ * and Firestore/Storage Rules enforce the same on reads and writes.
  */
 
 import {
@@ -19,14 +17,9 @@ import { doc, getDoc } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-
 import {
   firebaseAuthInstance as auth,
   firebaseDbInstance as db,
-  isDemoMode,
-  runtime,
+  isConfigComplete,
+  isEmulatorMode,
 } from './firebase-config.js';
-import {
-  DEMO_ACCOUNTS,
-  DEMO_CREDENTIALS,
-  demoBackend,
-} from './demo-backend.js';
 import {
   PAGES,
   canAccessPage,
@@ -38,7 +31,6 @@ import {
   DATA_RUNTIME,
   friendlyFirebaseError,
   getProjectSettings,
-  resetDemoData,
   subscribeAdjustments,
   subscribeExpenses,
   subscribePayments,
@@ -114,9 +106,7 @@ async function fetchOwnProfile(uid) {
 
 /** Returns the current session even if the membership document is inactive. */
 export async function getCurrentSession() {
-  if (runtime.mode === 'config-error') return null;
-  if (isDemoMode) return demoBackend.getSessionUser();
-  if (runtime.mode !== 'firebase') return null;
+  if (!isConfigComplete && !isEmulatorMode) return null;
   try {
     const user = await waitForInitialAuthUser();
     if (!user) return null;
@@ -160,25 +150,15 @@ function normalizeLoginError(error) {
 }
 
 export async function login(email, password) {
-  if (runtime.mode === 'config-error') throw new Error(runtime.configError);
+  if (!isConfigComplete && !isEmulatorMode) {
+    throw new Error('Firebase is not configured. Update js/firebase-config.js with your project credentials.');
+  }
   const cleanEmail = String(email ?? '').trim();
   const cleanPassword = String(password ?? '');
   if (!cleanEmail || !cleanPassword) {
     const error = new Error('Enter your email and password.');
     error.code = 'app/missing-fields';
     throw error;
-  }
-
-  if (isDemoMode) {
-    try {
-      return demoBackend.login(cleanEmail, cleanPassword);
-    } catch (error) {
-      throw normalizeLoginError(error);
-    }
-  }
-
-  if (runtime.mode !== 'firebase') {
-    throw new Error('Application mode is not configured correctly.');
   }
 
   try {
@@ -222,11 +202,7 @@ export async function login(email, password) {
 }
 
 export async function logout() {
-  if (isDemoMode) {
-    demoBackend.logout();
-    return;
-  }
-  if (runtime.mode === 'firebase') {
+  if (isConfigComplete || isEmulatorMode) {
     await signOut(auth);
   }
 }
@@ -234,10 +210,7 @@ export async function logout() {
 export async function requestPasswordReset(email) {
   const cleanEmail = String(email ?? '').trim();
   if (!cleanEmail) throw new Error('Enter your email address first.');
-  if (isDemoMode) {
-    throw new Error('Password reset is not available in demo mode. Use the demo quick sign-in instead.');
-  }
-  if (runtime.mode !== 'firebase') throw new Error(runtime.configError || 'Firebase is not configured.');
+  if (!isConfigComplete && !isEmulatorMode) throw new Error('Firebase is not configured.');
   try {
     await sendPasswordResetEmail(auth, cleanEmail);
   } catch (error) {
@@ -354,8 +327,8 @@ function buildSidebarHtml(profile, activePage) {
 }
 
 function buildTopbarHtml(profile, pageTitle) {
-  const modeChip = isDemoMode
-    ? `<span class="mode-chip mode-chip-demo" title="Data stays in this browser only">Demo</span>`
+  const modeChip = isEmulatorMode
+    ? `<span class="mode-chip mode-chip-emulator" title="Connected to Firebase Emulator Suite">Emulator</span>`
     : `<span class="mode-chip mode-chip-live" title="Connected to Firebase">Firebase</span>`;
   return `
     <div class="topbar-left">
@@ -438,11 +411,11 @@ export async function initProtectedPage({ page, allowRoles = null } = {}) {
   const allowedRoles = allowRoles || pageMeta.roles;
   setGate(loadingGateHtml());
 
-  if (runtime.mode === 'config-error') {
+  if (!isConfigComplete && !isEmulatorMode) {
     setGate(
       errorGateHtml({
         title: 'Firebase configuration required',
-        message: runtime.configError,
+        message: 'The application requires a valid Firebase configuration. Update js/firebase-config.js with your project credentials.',
         iconName: 'settings',
         retry: true,
       })
@@ -499,13 +472,11 @@ export async function initProtectedPage({ page, allowRoles = null } = {}) {
   topbarRoot.innerHTML = buildTopbarHtml(profile, pageMeta.title);
 
   if (bannerRoot) {
-    bannerRoot.innerHTML = isDemoMode
+    bannerRoot.innerHTML = isEmulatorMode
       ? `
-        <div class="demo-banner" role="note">
-          <span class="demo-banner-icon">${icon('info', 17)}</span>
-          <p><strong>Local demo mode.</strong> Firebase is not connected — records and uploaded files stay in this browser only.
-            <a href="index.html#setup">Setup guide</a>
-          </p>
+        <div class="emulator-banner" role="note">
+          <span class="emulator-banner-icon">${icon('info', 17)}</span>
+          <p><strong>Emulator mode.</strong> Connected to the local Firebase Emulator Suite.</p>
         </div>
       `
       : '';
@@ -556,8 +527,8 @@ export async function initProtectedPage({ page, allowRoles = null } = {}) {
   return {
     ...session,
     profile,
-    isDemo: isDemoMode,
-    mode: runtime.mode,
+    isDemo: false,
+    mode: isEmulatorMode ? 'emulator' : 'firebase',
   };
 }
 
@@ -600,10 +571,6 @@ export async function initLoginPage() {
   const submitButton = document.getElementById('login-submit');
   const forgotButton = document.getElementById('forgot-password-btn');
   const toggleButton = document.getElementById('toggle-password');
-  const demoPanel = document.getElementById('demo-panel');
-  const demoEmailLabel = document.getElementById('demo-admin-email');
-  const demoPasswordLabel = document.getElementById('demo-password-label');
-  const demoMemberLabel = document.getElementById('demo-member-email');
   const modeNote = document.getElementById('login-mode-note');
 
   const reason = getQueryParam('reason');
@@ -611,24 +578,13 @@ export async function initLoginPage() {
     setLoginMessage(infoBox, LOGIN_REASON_MESSAGES[reason]);
   }
 
-  if (runtime.mode === 'config-error') {
-    setLoginMessage(errorBox, runtime.configError);
+  if (!isConfigComplete && !isEmulatorMode) {
+    setLoginMessage(errorBox, 'Firebase is not configured. Update js/firebase-config.js with your project credentials.');
     setLoginFormDisabled(form, true);
     return;
   }
 
-  if (isDemoMode) {
-    if (demoPanel) demoPanel.hidden = false;
-    if (demoEmailLabel) demoEmailLabel.textContent = DEMO_CREDENTIALS.adminEmail;
-    if (demoMemberLabel) demoMemberLabel.textContent = DEMO_CREDENTIALS.memberEmail;
-    if (demoPasswordLabel) demoPasswordLabel.textContent = DEMO_CREDENTIALS.password;
-    if (modeNote) {
-      modeNote.hidden = false;
-      modeNote.innerHTML = `${icon('info', 16)}<span>Firebase is not configured yet, so this deployment is running in a clearly labelled local demo. Data stays in this browser.</span>`;
-    }
-  } else {
-    if (demoPanel) demoPanel.hidden = true;
-  }
+  if (modeNote) modeNote.hidden = true;
 
   // If a valid session already exists, go straight to the dashboard.
   try {
@@ -694,12 +650,8 @@ export async function initLoginPage() {
     setLoginMessage(infoBox, '');
     const email = emailInput.value.trim();
     if (!email) {
-      setLoginMessage(errorBox, 'Enter your email address first, then choose “Forgot password”.');
+      setLoginMessage(errorBox, 'Enter your email address first, then choose "Forgot password".');
       emailInput.focus();
-      return;
-    }
-    if (isDemoMode) {
-      setLoginMessage(infoBox, 'Password reset is not available in local demo mode. Use the demo credentials shown on this page.');
       return;
     }
     forgotButton.disabled = true;
@@ -712,18 +664,6 @@ export async function initLoginPage() {
       forgotButton.disabled = false;
     }
   });
-
-  if (isDemoMode && demoPanel) {
-    demoPanel.querySelectorAll('[data-demo-login]').forEach((button) => {
-      button.addEventListener('click', () => {
-        const type = button.dataset.demoLogin;
-        const email = type === 'admin' ? DEMO_CREDENTIALS.adminEmail : DEMO_CREDENTIALS.memberEmail;
-        emailInput.value = email;
-        passwordInput.value = DEMO_CREDENTIALS.password;
-        performLogin(email, DEMO_CREDENTIALS.password);
-      });
-    });
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -738,12 +678,12 @@ export async function initLandingPage() {
 
   const modeNotes = document.querySelectorAll('[data-landing-mode-note]');
   modeNotes.forEach((note) => {
-    if (isDemoMode) {
+    if (!isConfigComplete && !isEmulatorMode) {
       note.hidden = false;
-      note.innerHTML = `${icon('info', 17)}<span><strong>Preview mode:</strong> Firebase is not connected on this deployment yet. The workspace opens in a local demo with sample data so every screen can be explored.</span>`;
-    } else if (runtime.mode === 'config-error') {
+      note.innerHTML = `${icon('alert', 17)}<span><strong>Configuration needed:</strong> Firebase is not configured. Update js/firebase-config.js with your project credentials.</span>`;
+    } else if (isEmulatorMode) {
       note.hidden = false;
-      note.innerHTML = `${icon('alert', 17)}<span><strong>Configuration needed:</strong> ${escapeHtml(runtime.configError)}</span>`;
+      note.innerHTML = `${icon('info', 17)}<span><strong>Emulator mode:</strong> Connected to the local Firebase Emulator Suite.</span>`;
     } else {
       note.hidden = true;
     }
@@ -918,10 +858,6 @@ export async function initProfilePage() {
   // Password reset
   const resetButton = document.getElementById('profile-reset-password');
   resetButton?.addEventListener('click', async () => {
-    if (isDemoMode) {
-      toast('Password reset is not available in demo mode. Sign in with the shared demo password instead.', 'info');
-      return;
-    }
     setButtonLoading(resetButton, true, 'Sending…');
     try {
       await requestPasswordReset(profile.email || ctx.email);
@@ -1011,27 +947,6 @@ export async function initProfilePage() {
     ];
     window.addEventListener('pagehide', () => unsubscribers.forEach((fn) => fn?.()), { once: true });
   }
-
-  // Demo tools
-  const demoPanel = document.getElementById('profile-demo-tools');
-  if (demoPanel) demoPanel.hidden = !isDemoMode;
-  const resetDemoButton = document.getElementById('reset-demo-data');
-  resetDemoButton?.addEventListener('click', async () => {
-    const confirmed = await confirmDialog({
-      title: 'Reset local demo data?',
-      message: 'This restores the sample team, expenses, payments, audit log, and removes files uploaded in demo mode. It only affects this browser.',
-      confirmLabel: 'Reset demo',
-      tone: 'warning',
-    });
-    if (!confirmed) return;
-    try {
-      resetDemoData();
-      toast('Demo data restored.', 'success');
-      window.setTimeout(() => window.location.reload(), 500);
-    } catch (error) {
-      toast(error.message || 'Demo data could not be reset.', 'error');
-    }
-  });
 
   const logoutButton = document.getElementById('profile-signout');
   logoutButton?.addEventListener('click', async () => {
