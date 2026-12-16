@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="description" content="Sign in to TeamLedger — the shared expense ledger for a 10-person team and one administrator." />
+  <title>Sign in · TeamLedger</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/responsive.css" />
+</head>
+<body data-page="login" class="auth-page">
+  <main class="auth-layout">
+    <!-- Brand / context panel -->
+    <aside class="auth-brand-panel" aria-label="About TeamLedger">
+      <a class="auth-brand" href="index.html">
+        <img src="assets/logo.svg" alt="" width="42" height="42" />
+        <span>
+          <span class="auth-brand-name">TeamLedger</span>
+          <span class="auth-brand-sub">Team Expense Manager</span>
+        </span>
+      </a>
+
+      <div class="auth-pitch">
+        <h1>One shared ledger for ten teammates and their administrator.</h1>
+        <p>Track who paid, who owes, and what the project has spent — in exact integer piastres. Every approved expense and verified payment updates the ten equal shares automatically.</p>
+        <ul class="auth-feature-list">
+          <li>
+            <svg class="icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+            <span>Equal split across 10 member seats, rounded to the piastre with no lost fractions.</span>
+          </li>
+          <li>
+            <svg class="icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+            <span>On-device invoice scanning (OCR) with a side-by-side review step before anything is submitted.</span>
+          </li>
+          <li>
+            <svg class="icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+            <span>Administrator review for every expense and payment. Approved records are never edited in place — only appended corrections and reversals.</span>
+          </li>
+          <li>
+            <svg class="icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+            <span>Private receipt storage and an append-only audit log, protected by Firebase Security Rules.</span>
+          </li>
+        </ul>
+      </div>
+
+      <div class="auth-panel-foot">
+        <span>TeamLedger · static site on GitHub Pages</span>
+        <span aria-hidden="true">·</span>
+        <a href="index.html">Back to overview</a>
+      </div>
+    </aside>
+
+    <!-- Sign-in panel -->
+    <section class="auth-form-panel" aria-labelledby="login-title">
+      <a class="auth-panel-mobile-brand" href="index.html">
+        <img src="assets/logo.svg" alt="" width="34" height="34" />
+        <strong>TeamLedger</strong>
+      </a>
+
+      <div class="auth-card">
+        <div class="auth-card-head">
+          <p class="eyebrow">Welcome back</p>
+          <h2 id="login-title">Sign in to your workspace</h2>
+          <p>Use the account your team administrator provisioned for you. There is no public sign-up.</p>
+        </div>
+
+        <div id="login-mode-note" class="auth-mode-note" hidden></div>
+        <div id="login-info" class="form-alert form-alert-info" role="status" hidden></div>
+        <div id="login-error" class="form-alert form-alert-error" role="alert" hidden></div>
+
+        <form id="login-form" class="auth-form" novalidate autocomplete="on">
+          <div class="field">
+            <label for="login-email">Email address</label>
+            <input
+              id="login-email"
+              name="email"
+              type="email"
+              inputmode="email"
+              autocomplete="username"
+              placeholder="you@example.com"
+              required
+            />
+          </div>
+
+          <div class="field">
+            <div class="field-label-row">
+              <label for="login-password">Password</label>
+              <button type="button" class="btn-link" id="forgot-password-btn">Forgot password?</button>
+            </div>
+            <div class="password-field">
+              <input
+                id="login-password"
+                name="password"
+                type="password"
+                autocomplete="current-password"
+                placeholder="Enter your password"
+                required
+              />
+              <button type="button" class="password-toggle" id="toggle-password" aria-label="Show password">Show</button>
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-lg btn-block" id="login-submit">
+            <svg class="icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="m15 16 4-4-4-4"/><path d="M19 12H9"/></svg>
+            <span>Sign in</span>
+          </button>
+        </form>
+
+        <!-- Shown only when Firebase is not configured (local demo mode) -->
+        <div class="demo-panel" id="demo-panel" hidden>
+          <p class="demo-panel-title">
+            <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="8" r=".7" fill="currentColor"/></svg>
+            <span>Local demo accounts (not real Firebase accounts)</span>
+          </p>
+          <p>This deployment is not connected to Firebase yet, so sign-in is simulated in this browser with sample data. Use a shortcut below or type the credentials.</p>
+          <div class="demo-credentials">
+            <div class="demo-credential">
+              <strong>Administrator</strong>
+              <code id="demo-admin-email">admin@demo.local</code>
+            </div>
+            <div class="demo-credential">
+              <strong>Team member</strong>
+              <code id="demo-member-email">omar@demo.local</code>
+            </div>
+            <div class="demo-credential" style="grid-column: 1 / -1;">
+              <strong>Shared demo password</strong>
+              <code id="demo-password-label">Demo1234!</code>
+            </div>
+          </div>
+          <div class="demo-buttons">
+            <button type="button" class="btn btn-secondary btn-sm" data-demo-login="member">
+              <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>
+              <span>Sign in as member</span>
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" data-demo-login="admin">
+              <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.2c0 4.6 3.2 8.2 7.5 9.8 4.3-1.6 7.5-5.2 7.5-9.8V6L12 3Z"/><path d="m9 12 2 2 4-4"/></svg>
+              <span>Sign in as admin</span>
+            </button>
+          </div>
+        </div>
+
+        <p class="helper-note" style="margin-top: 18px;">
+          <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+          <span>Accounts are created by an administrator in the Firebase console. Ask them if you need access or a password reset.</span>
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <noscript>
+    <p style="padding: 24px; text-align: center;">TeamLedger needs JavaScript enabled to sign you in.</p>
+  </noscript>
+  <script type="module" src="js/auth.js"></script>
+</body>
+</html>

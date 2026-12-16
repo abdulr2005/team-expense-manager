@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="description" content="TeamLedger members — the team directory, seat assignments, active status, and per-member balances." />
+  <title>Members · TeamLedger</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/dashboard.css" />
+  <link rel="stylesheet" href="css/responsive.css" />
+</head>
+<body data-page="members">
+  <div class="app-shell" id="app-shell" aria-busy="true">
+    <div id="sidebar-root"></div>
+    <div class="shell-main">
+      <div id="mode-banner-root"></div>
+      <header class="topbar" id="topbar-root"></header>
+      <main class="page-main">
+        <div id="page-gate" class="page-gate">
+          <div class="gate-card" role="status" aria-live="polite">
+            <span class="spinner spinner-lg" aria-hidden="true"></span>
+            <h1 class="gate-title">Loading your workspace…</h1>
+            <p class="gate-text">Checking your session and active membership.</p>
+          </div>
+        </div>
+
+        <div id="page-content" class="page-container" hidden>
+          <div class="page-head">
+            <div class="page-head-copy">
+              <p class="eyebrow">Team</p>
+              <h1 class="page-title">Members</h1>
+              <p class="page-sub">Ten member seats share project expenses equally, with one administrator who oversees and reviews the ledger. Accounts are provisioned in the Firebase Console — there is no public sign-up.</p>
+            </div>
+            <div class="page-actions">
+              <a class="btn btn-secondary" href="approvals.html?tab=audit" id="members-audit-link" hidden>
+                <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Z"/><path d="M14 3v6h6"/><path d="M8 13h8M8 17h5"/></svg>
+                <span>Member audit trail</span>
+              </a>
+            </div>
+          </div>
+
+          <div id="members-notices" class="stack-sm" hidden></div>
+
+          <section class="summary-strip" id="members-summary" aria-label="Roster summary"></section>
+
+          <div class="toolbar-card" role="search">
+            <div class="filter-chips" id="members-filter-chips" role="group" aria-label="Filter members"></div>
+            <div class="toolbar-right">
+              <div class="search-field">
+                <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <input type="search" id="members-search" placeholder="Search name, email, seat…" aria-label="Search members" autocomplete="off" />
+              </div>
+            </div>
+          </div>
+
+          <section class="card" aria-labelledby="members-table-title">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" id="members-table-title">Team directory &amp; balances</h2>
+                <p class="card-sub" id="members-table-sub">Loading members…</p>
+              </div>
+            </div>
+            <div class="card-body card-body-flush" id="members-table-container" aria-live="polite"></div>
+            <p class="table-foot-note" id="members-foot-note">Roles and member seats are part of the security model: the only way to add an account, change a role, or reset credentials is through the Firebase Console. Administrators can edit a display name, reassign a seat, or deactivate/reactivate an account here.</p>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Edit member dialog (admin only) -->
+  <dialog class="modal" id="member-dialog" aria-labelledby="member-dialog-title">
+    <form id="member-form" novalidate>
+      <div class="modal-header">
+        <div>
+          <p class="eyebrow">Roster administration</p>
+          <h2 class="modal-title" id="member-dialog-title">Edit member</h2>
+          <p class="modal-subtitle" id="member-dialog-subtitle">Update the display name, seat assignment, or active status for this account.</p>
+        </div>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="Close member form">
+          <svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <div id="member-form-error" class="form-alert form-alert-error" role="alert" tabindex="-1" hidden></div>
+
+        <div class="member-dialog-identity" id="member-dialog-identity"></div>
+
+        <div class="member-form-grid">
+          <div class="field">
+            <label for="member-name">Display name <span class="req" aria-hidden="true">*</span></label>
+            <input id="member-name" name="displayName" type="text" maxlength="80" autocomplete="off" />
+            <p class="field-error" data-error-for="displayName" hidden></p>
+          </div>
+          <div class="field" id="member-seat-field">
+            <label for="member-seat">Seat #</label>
+            <input id="member-seat" name="memberNumber" type="number" min="1" max="10" step="1" inputmode="numeric" />
+            <p class="field-error" data-error-for="memberNumber" hidden></p>
+          </div>
+        </div>
+
+        <div class="field" style="margin-top: 14px;">
+          <label for="member-email">Sign-in email</label>
+          <input id="member-email" type="email" readonly tabindex="-1" />
+          <p class="field-hint">Email addresses and passwords are managed in the Firebase Console (Authentication → Users), never from this page.</p>
+        </div>
+
+        <div class="inactive-toggle" id="member-active-field" style="margin-top: 14px;">
+          <label class="inline-check" for="member-active" style="white-space: normal; align-items: flex-start;">
+            <input type="checkbox" id="member-active" style="margin-top: 2px;" />
+            <span>
+              <strong style="display: block; color: var(--ink);">Active member account</strong>
+              <span class="field-hint" id="member-active-hint" style="margin-top: 2px;">Deactivated accounts keep their history and seat, but cannot sign in to submit expenses or payments.</span>
+            </span>
+          </label>
+        </div>
+
+        <div class="member-readonly-box" id="member-role-note" style="margin-top: 14px;"></div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close-dialog>Cancel</button>
+        <button type="submit" class="btn btn-primary" id="member-save">
+          <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+          <span>Save changes</span>
+        </button>
+      </div>
+    </form>
+  </dialog>
+
+  <noscript>
+    <p style="padding: 24px; text-align: center;">TeamLedger needs JavaScript enabled to load your workspace.</p>
+  </noscript>
+  <script type="module" src="js/members.js"></script>
+</body>
+</html>

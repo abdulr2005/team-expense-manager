@@ -1,0 +1,759 @@
+/**
+ * Data access layer.
+ *
+ * Every page talks to Firestore/Storage (or the local demo backend) through
+ * this module. Firestore queries are kept to simple collection listeners so
+ * that no composite indexes are required. Security is enforced by Firebase
+ * Security Rules, not by this file.
+ */
+
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  onSnapshot,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  writeBatch,
+} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
+import {
+  getBlob,
+  ref,
+  uploadBytesResumable,
+} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-storage.js';
+
+import {
+  firebaseDbInstance as db,
+  firebaseStorageInstance as storage,
+  isDemoMode,
+  runtime,
+} from './firebase-config.js';
+import { demoBackend } from './demo-backend.js';
+import {
+  ADJUSTMENT_TYPES,
+  PAYMENT_METHODS,
+  calculateFinancials,
+  formatPiastres,
+  validateAdjustmentDraft,
+  validateExpenseDraft,
+  validatePaymentDraft,
+} from './calculations.js';
+
+export const DEMO_MODE = isDemoMode;
+export const DATA_RUNTIME = runtime;
+
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const EXTENSION_BY_MIME = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+const DEFAULT_SETTINGS = Object.freeze({
+  teamSize: 10,
+  currency: 'EGP',
+  projectName: 'Team Expense Ledger',
+});
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+export function friendlyFirebaseError(error, fallback = 'Something went wrong. Please try again.') {
+  if (!error) return fallback;
+  const code = String(error.code || '');
+  const map = {
+    'permission-denied': 'Permission denied. Your account may be inactive, or this action is restricted by the Security Rules.',
+    unauthenticated: 'Your session has expired. Please sign in again.',
+    unavailable: 'Firebase is unreachable right now. Check your internet connection and try again.',
+    'failed-precondition': 'Firebase is not fully set up. Make sure Firestore, Authentication, Storage, and the Security Rules are deployed.',
+    'not-found': 'The requested record no longer exists.',
+    'storage/unauthorized': 'Storage denied this file operation. Check your account status and file size/type.',
+    'storage/unauthenticated': 'Your session has expired. Please sign in again.',
+    'storage/canceled': 'The file upload was cancelled.',
+    'storage/retry-limit-exceeded': 'The upload timed out. Check your connection and try again.',
+    'auth/too-many-requests': 'Too many attempts. Wait a moment and try again.',
+    'auth/network-request-failed': 'Cannot reach Firebase Authentication. Check your internet connection.',
+  };
+  if (map[code]) return map[code];
+  return error.message || fallback;
+}
+
+function cleanString(value, max = 500) {
+  return String(value ?? '').trim().slice(0, max);
+}
+
+function stripUndefined(value) {
+  if (Array.isArray(value)) return value.map((item) => (item === undefined ? null : stripUndefined(item)));
+  if (value && typeof value === 'object' && !(value instanceof Date)) {
+    const result = {};
+    for (const [key, val] of Object.entries(value)) {
+      if (val !== undefined) result[key] = stripUndefined(val);
+    }
+    return result;
+  }
+  return value;
+}
+
+function docsFromSnapshot(snapshot) {
+  return snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+}
+
+function assertActor(actor) {
+  if (!actor || !actor.uid) throw new Error('You must be signed in.');
+}
+
+export function validateAttachmentFile(file) {
+  if (!file) return;
+  if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+    throw new Error('Only JPG, PNG, or WEBP images can be uploaded.');
+  }
+  if (file.size <= 0) throw new Error('The selected file is empty.');
+  if (file.size > MAX_FILE_BYTES) throw new Error('Images must be 10 MB or smaller.');
+}
+
+function auditPayload(actor, { action, targetId, targetLabel, summary }) {
+  return stripUndefined({
+    action,
+    actorId: actor.uid,
+    actorRole: actor.role,
+    actorName: cleanString(actor.displayName || actor.email || 'User', 80),
+    targetId: cleanString(targetId, 128),
+    targetLabel: cleanString(targetLabel, 120),
+    summary: cleanString(summary, 700),
+    createdAt: serverTimestamp(),
+  });
+}
+
+function prepareOcrFields(draft) {
+  if (!draft?.ocr) return null;
+  if (draft.ocrVerified !== true) {
+    throw new Error('Confirm that you compared the extracted fields with the original invoice before submitting.');
+  }
+  const ocr = draft.ocr;
+  const confidence = Number(ocr.confidence);
+  const ocrConfidence = Number.isFinite(confidence) ? Math.min(100, Math.max(0, Math.round(confidence))) : 0;
+  const language = cleanString(ocr.language || 'eng', 20) || 'eng';
+  const rawText = String(ocr.rawText ?? ocr.ocrText ?? '').trim().slice(0, 50000);
+  const extraction = stripUndefined({
+    storeName: ocr.storeName ?? null,
+    invoiceNumber: ocr.invoiceNumber ?? null,
+    date: ocr.date ?? null,
+    lineItems: Array.isArray(ocr.lineItems)
+      ? ocr.lineItems.slice(0, 100).map((item) => ({
+          description: String(item?.description ?? ''),
+          quantity: Number.isFinite(item?.quantity) ? item.quantity : null,
+          unitPrice: Number.isInteger(item?.unitPrice) ? item.unitPrice : null,
+          lineTotal: Number.isInteger(item?.lineTotal) ? item.lineTotal : null,
+          uncertain: Boolean(item?.uncertain),
+          confidence: Number.isFinite(item?.confidence) ? item.confidence : 0,
+        }))
+      : [],
+    subtotal: ocr.subtotal ?? null,
+    tax: ocr.tax ?? null,
+    discount: ocr.discount ?? null,
+    totalAmount: ocr.totalAmount ?? null,
+    currency: 'EGP',
+    fieldConfidence: ocr.fieldConfidence || {},
+    uncertainFields: Array.isArray(ocr.uncertainFields) ? ocr.uncertainFields.map(String) : [],
+    warnings: Array.isArray(ocr.warnings)
+      ? ocr.warnings.slice(0, 50).map((warning) => ({
+          field: String(warning?.field ?? ''),
+          message: String(warning?.message ?? '').slice(0, 500),
+          severity: warning?.severity === 'info' ? 'info' : 'warning',
+        }))
+      : [],
+    language,
+    confidence: ocrConfidence,
+    parserVersion: 1,
+  });
+  return {
+    ocrText: rawText,
+    ocrLanguage: language,
+    ocrConfidence,
+    ocrExtraction: extraction,
+  };
+}
+
+function buildOcrFieldsForDemo(ocrFields) {
+  return ocrFields ? { ...ocrFields } : {};
+}
+
+function buildOcrFieldsForFirestore(ocrFields) {
+  if (!ocrFields) return {};
+  return {
+    ...ocrFields,
+    ocrProcessedAt: serverTimestamp(),
+    userVerifiedAt: serverTimestamp(),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Real-time listeners
+// ---------------------------------------------------------------------------
+
+function subscribeCollection(name, callback, onError) {
+  if (isDemoMode) return demoBackend.subscribe(name, callback);
+  return onSnapshot(
+    collection(db, name),
+    (snapshot) => callback(docsFromSnapshot(snapshot)),
+    (error) => {
+      console.error(`Snapshot listener failed for ${name}`, error);
+      onError?.(error);
+    }
+  );
+}
+
+export function subscribeUsers(callback, onError) {
+  return subscribeCollection('users', callback, onError);
+}
+
+export function subscribeExpenses(callback, onError) {
+  return subscribeCollection('expenses', callback, onError);
+}
+
+export function subscribePayments(callback, onError) {
+  return subscribeCollection('payments', callback, onError);
+}
+
+export function subscribeAdjustments(callback, onError) {
+  return subscribeCollection('adjustments', callback, onError);
+}
+
+export function subscribeAuditLogs(callback, onError) {
+  return subscribeCollection('auditLogs', callback, onError);
+}
+
+export function subscribeProjectSettings(callback, onError) {
+  if (isDemoMode) return demoBackend.subscribe('projectSettings', callback);
+  return onSnapshot(
+    doc(db, 'projectSettings', 'global'),
+    (snapshot) => callback(snapshot.exists() ? { id: snapshot.id, ...snapshot.data() } : null),
+    (error) => {
+      console.error('Snapshot listener failed for projectSettings', error);
+      onError?.(error);
+    }
+  );
+}
+
+export async function getProjectSettings() {
+  if (isDemoMode) {
+    return new Promise((resolve) => {
+      const unsubscribe = demoBackend.subscribe('projectSettings', (settings) => {
+        unsubscribe();
+        resolve({ ...DEFAULT_SETTINGS, ...(settings || {}) });
+      });
+    });
+  }
+  try {
+    const snapshot = await getDoc(doc(db, 'projectSettings', 'global'));
+    return { ...DEFAULT_SETTINGS, ...(snapshot.exists() ? snapshot.data() : {}) };
+  } catch (error) {
+    throw new Error(friendlyFirebaseError(error));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Files
+// ---------------------------------------------------------------------------
+
+async function uploadPrivateFile(path, file, onProgress) {
+  validateAttachmentFile(file);
+  if (isDemoMode) {
+    onProgress?.(0.35);
+    await demoBackend.uploadFile(path, file);
+    onProgress?.(1);
+    return path;
+  }
+  const storageRef = ref(storage, path);
+  await new Promise((resolve, reject) => {
+    const task = uploadBytesResumable(storageRef, file, {
+      contentType: file.type,
+      cacheControl: 'private, max-age=0, no-store',
+    });
+    task.on(
+      'state_changed',
+      (snapshot) => {
+        if (snapshot.totalBytes > 0) onProgress?.(snapshot.bytesTransferred / snapshot.totalBytes);
+      },
+      (error) => reject(new Error(friendlyFirebaseError(error, 'Upload failed.'))),
+      () => resolve()
+    );
+  });
+  onProgress?.(1);
+  return path;
+}
+
+/** Load a receipt or proof file through the authenticated SDK and return an object URL. */
+export async function getReceiptUrl(path) {
+  if (!path) throw new Error('No receipt image is attached to this record.');
+  try {
+    const blob = isDemoMode ? await demoBackend.getFile(path) : await getBlob(ref(storage, path));
+    if (!blob) throw new Error('The file could not be found in storage.');
+    return URL.createObjectURL(blob);
+  } catch (error) {
+    if (isDemoMode) throw new Error(error.message || 'The demo file could not be loaded.');
+    throw new Error(friendlyFirebaseError(error, 'The receipt image could not be loaded.'));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Expenses
+// ---------------------------------------------------------------------------
+
+export async function submitExpense(actor, draft, receiptFile, handlers = {}) {
+  assertActor(actor);
+  if (actor.role !== 'member') {
+    throw new Error('Only active team members can submit expenses. Administrators review submissions.');
+  }
+  const validation = validateExpenseDraft(draft);
+  if (!validation.valid) throw new Error(validation.errors.join(' '));
+  if (receiptFile) validateAttachmentFile(receiptFile);
+  let ocrFields;
+  try {
+    ocrFields = prepareOcrFields(draft);
+  } catch (error) {
+    throw new Error(error.message);
+  }
+
+  if (isDemoMode) {
+    return demoBackend.submitExpense(
+      actor,
+      { ...validation.sanitized, ...buildOcrFieldsForDemo(ocrFields) },
+      receiptFile,
+      handlers
+    );
+  }
+
+  const expenseRef = doc(collection(db, 'expenses'));
+  const expenseId = expenseRef.id;
+  let receiptPath = '';
+  if (receiptFile) {
+    const extension = EXTENSION_BY_MIME[receiptFile.type] || 'jpg';
+    receiptPath = `receipts/${actor.uid}/${expenseId}/receipt-${Date.now()}.${extension}`;
+    try {
+      await uploadPrivateFile(receiptPath, receiptFile, handlers.onProgress);
+    } catch (error) {
+      throw new Error(friendlyFirebaseError(error, 'Receipt upload failed.'));
+    }
+  }
+
+  const payload = {
+    ...validation.sanitized,
+    createdBy: actor.uid,
+    receiptPath,
+    status: 'pending',
+    createdAt: serverTimestamp(),
+    ...buildOcrFieldsForFirestore(ocrFields),
+  };
+  const auditRef = doc(db, 'auditLogs', `expense_${expenseId}_submitted`);
+  const audit = auditPayload(actor, {
+    action: 'expense.submitted',
+    targetId: expenseId,
+    targetLabel: validation.sanitized.supplier,
+    summary: `Submitted an expense for ${formatPiastres(validation.sanitized.totalAmount)} at ${validation.sanitized.supplier} (Pending approval).`,
+  });
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(expenseRef, payload);
+    batch.set(auditRef, audit);
+    await batch.commit();
+  } catch (error) {
+    throw new Error(friendlyFirebaseError(error, 'The expense could not be saved.'));
+  }
+  return { id: expenseId, ...validation.sanitized, receiptPath, status: 'pending', ...(ocrFields || {}) };
+}
+
+export async function reviewExpense(actor, expense, decision, note = '') {
+  assertActor(actor);
+  if (actor.role !== 'admin') throw new Error('Only administrators can review expenses.');
+  if (!expense?.id) throw new Error('Expense reference is missing.');
+  if (!['approved', 'rejected'].includes(decision)) throw new Error('Invalid review decision.');
+  const reviewNote = cleanString(note, 500);
+  if (decision === 'rejected' && reviewNote.length < 3) {
+    throw new Error('Enter a rejection reason (at least 3 characters).');
+  }
+
+  if (isDemoMode) {
+    return demoBackend.reviewExpense(actor, expense.id, decision, reviewNote);
+  }
+
+  const label = decision === 'approved' ? 'Approved' : 'Rejected';
+  const sourceLabel =
+    expense.paymentSource === 'personal' ? 'a personally paid expense' : 'a shared-funds expense';
+  const audit = auditPayload(actor, {
+    action: `expense.${decision}`,
+    targetId: expense.id,
+    targetLabel: expense.supplier || 'Expense',
+    summary: `${label} ${sourceLabel} of ${formatPiastres(expense.totalAmount || 0)}.${decision === 'rejected' ? ` Reason: ${reviewNote}` : ''}`,
+  });
+
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'expenses', expense.id), {
+      status: decision,
+      reviewedBy: actor.uid,
+      reviewedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      reviewNote,
+    });
+    batch.set(doc(db, 'auditLogs', `expense_${expense.id}_${decision}`), audit);
+    await batch.commit();
+  } catch (error) {
+    throw new Error(friendlyFirebaseError(error, 'The review could not be saved.'));
+  }
+  return { ...expense, status: decision, reviewNote };
+}
+
+// ---------------------------------------------------------------------------
+// Payments
+// ---------------------------------------------------------------------------
+
+export async function submitPayment(actor, draft, proofFile, handlers = {}) {
+  assertActor(actor);
+  if (actor.role !== 'member') {
+    throw new Error('Only active team members can submit payments.');
+  }
+  const validation = validatePaymentDraft({ ...draft, memberId: actor.uid });
+  if (!validation.valid) throw new Error(validation.errors.join(' '));
+  if (proofFile) validateAttachmentFile(proofFile);
+
+  if (isDemoMode) {
+    return demoBackend.submitPayment(actor, validation.sanitized, proofFile, handlers);
+  }
+
+  const paymentRef = doc(collection(db, 'payments'));
+  const paymentId = paymentRef.id;
+  let proofPath = '';
+  if (proofFile) {
+    const extension = EXTENSION_BY_MIME[proofFile.type] || 'jpg';
+    proofPath = `proofs/${actor.uid}/${paymentId}/proof-${Date.now()}.${extension}`;
+    try {
+      await uploadPrivateFile(proofPath, proofFile, handlers.onProgress);
+    } catch (error) {
+      throw new Error(friendlyFirebaseError(error, 'Payment proof upload failed.'));
+    }
+  }
+
+  const methodLabel = PAYMENT_METHODS[validation.sanitized.paymentMethod] || 'payment';
+  const payload = {
+    ...validation.sanitized,
+    memberId: actor.uid,
+    proofPath,
+    status: 'pending',
+    createdAt: serverTimestamp(),
+  };
+  const audit = auditPayload(actor, {
+    action: 'payment.submitted',
+    targetId: paymentId,
+    targetLabel: methodLabel,
+    summary: `Submitted a ${methodLabel} payment of ${formatPiastres(validation.sanitized.amount)}.`,
+  });
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(paymentRef, payload);
+    batch.set(doc(db, 'auditLogs', `payment_${paymentId}_submitted`), audit);
+    await batch.commit();
+  } catch (error) {
+    throw new Error(friendlyFirebaseError(error, 'The payment could not be saved.'));
+  }
+  return { id: paymentId, ...validation.sanitized, proofPath, status: 'pending' };
+}
+
+export async function reviewPayment(actor, payment, decision, note = '') {
+  assertActor(actor);
+  if (actor.role !== 'admin') throw new Error('Only administrators can verify payments.');
+  if (!payment?.id) throw new Error('Payment reference is missing.');
+  if (!['verified', 'rejected'].includes(decision)) throw new Error('Invalid verification decision.');
+  const reviewNote = cleanString(note, 500);
+  if (decision === 'rejected' && reviewNote.length < 3) {
+    throw new Error('Enter a rejection reason (at least 3 characters).');
+  }
+
+  if (isDemoMode) {
+    return demoBackend.reviewPayment(actor, payment.id, decision, reviewNote);
+  }
+
+  const methodLabel = PAYMENT_METHODS[payment.paymentMethod] || 'payment';
+  const label = decision === 'verified' ? 'Verified' : 'Rejected';
+  const audit = auditPayload(actor, {
+    action: `payment.${decision}`,
+    targetId: payment.id,
+    targetLabel: methodLabel,
+    summary: `${label} a ${methodLabel} payment of ${formatPiastres(payment.amount || 0)}.${decision === 'rejected' ? ` Reason: ${reviewNote}` : ''}`,
+  });
+
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'payments', payment.id), {
+      status: decision,
+      reviewedBy: actor.uid,
+      reviewedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      reviewNote,
+    });
+    batch.set(doc(db, 'auditLogs', `payment_${payment.id}_${decision}`), audit);
+    await batch.commit();
+  } catch (error) {
+    throw new Error(friendlyFirebaseError(error, 'The verification could not be saved.'));
+  }
+  return { ...payment, status: decision, reviewNote };
+}
+
+// ---------------------------------------------------------------------------
+// Adjustments (append-only corrections / reversals / manual credits)
+// ---------------------------------------------------------------------------
+
+export async function createAdjustment(actor, draft) {
+  assertActor(actor);
+  if (actor.role !== 'admin') throw new Error('Only administrators can post adjustments.');
+  const validation = validateAdjustmentDraft(draft);
+  if (!validation.valid) throw new Error(validation.errors.join(' '));
+  const sanitized = validation.sanitized;
+
+  if (isDemoMode) {
+    return demoBackend.createAdjustment(actor, sanitized);
+  }
+
+  let member;
+  let existingExpenses;
+  let existingAdjustments;
+  try {
+    const [memberSnap, expensesSnap, adjustmentsSnap] = await Promise.all([
+      getDoc(doc(db, 'users', sanitized.memberId)),
+      getDocs(collection(db, 'expenses')),
+      getDocs(collection(db, 'adjustments')),
+    ]);
+    member = memberSnap.exists() ? memberSnap.data() : null;
+    existingExpenses = docsFromSnapshot(expensesSnap);
+    existingAdjustments = docsFromSnapshot(adjustmentsSnap);
+  } catch (error) {
+    throw new Error(friendlyFirebaseError(error, 'Could not load the records needed for this adjustment.'));
+  }
+  if (!member || member.role !== 'member') {
+    throw new Error('Adjustments can only be posted to a team member.');
+  }
+
+  if (sanitized.kind === 'reversal') {
+    const original = existingAdjustments.find((a) => a.id === sanitized.reversesAdjustmentId);
+    if (!original) throw new Error('The adjustment being reversed was not found.');
+    if (original.kind === 'reversal') throw new Error('A reversal record cannot be reversed.');
+    if (existingAdjustments.some((a) => a.reversesAdjustmentId === original.id)) {
+      throw new Error('This adjustment has already been reversed.');
+    }
+    if (
+      original.memberId !== sanitized.memberId ||
+      original.type !== sanitized.type ||
+      original.amount !== -sanitized.amount ||
+      (original.targetId || '') !== sanitized.targetId ||
+      Boolean(original.affectsProjectTotal) !== sanitized.affectsProjectTotal ||
+      Boolean(original.affectsMemberCredit) !== sanitized.affectsMemberCredit
+    ) {
+      throw new Error('A reversal must exactly mirror the original adjustment with the opposite amount.');
+    }
+  }
+
+  const preview = calculateFinancials({
+    expenses: existingExpenses,
+    payments: [],
+    adjustments: [...existingAdjustments, sanitized],
+    members: [],
+  });
+  if (preview.totalExpenses < 0) {
+    throw new Error('This adjustment would make total project expenses negative. Review existing records first.');
+  }
+  if (preview.approvedExpenseTotal + preview.projectAdjustments !== preview.totalExpenses) {
+    throw new Error('Could not validate the adjusted project total.');
+  }
+
+  const adjustmentRef = doc(collection(db, 'adjustments'));
+  const adjustmentId = adjustmentRef.id;
+  const amountLabel = formatPiastres(sanitized.amount, { showPlus: true });
+  const payload = {
+    memberId: sanitized.memberId,
+    type: sanitized.type,
+    kind: sanitized.kind,
+    amount: sanitized.amount,
+    affectsProjectTotal: sanitized.affectsProjectTotal,
+    affectsMemberCredit: sanitized.affectsMemberCredit,
+    reason: sanitized.reason,
+    targetId: sanitized.targetId,
+    reversesAdjustmentId: sanitized.reversesAdjustmentId,
+    createdBy: actor.uid,
+    createdAt: serverTimestamp(),
+  };
+  const audit = auditPayload(actor, {
+    action: 'adjustment.created',
+    targetId: adjustmentId,
+    targetLabel: member.displayName || member.email || 'Member',
+    summary: `Recorded ${sanitized.kind} adjustment ${amountLabel} (${ADJUSTMENT_TYPES[sanitized.type].shortLabel}) for ${member.displayName || 'member'}. Reason: ${sanitized.reason}`,
+  });
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(adjustmentRef, payload);
+    batch.set(doc(db, 'auditLogs', `adjustment_${adjustmentId}_created`), audit);
+    await batch.commit();
+  } catch (error) {
+    throw new Error(friendlyFirebaseError(error, 'The adjustment could not be saved.'));
+  }
+  return { id: adjustmentId, ...payload };
+}
+
+// ---------------------------------------------------------------------------
+// Users / profile / project settings
+// ---------------------------------------------------------------------------
+
+export async function updateOwnProfile(actor, patch) {
+  assertActor(actor);
+  const displayName = String(patch?.displayName ?? '').trim().replace(/\s+/g, ' ');
+  if (displayName.length < 2 || displayName.length > 80) {
+    throw new Error('Display name must be 2–80 characters.');
+  }
+  if (isDemoMode) return demoBackend.updateOwnProfile(actor, { displayName });
+  try {
+    await updateDoc(doc(db, 'users', actor.uid), {
+      displayName,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    throw new Error(friendlyFirebaseError(error, 'Your profile could not be updated.'));
+  }
+  return { ...actor, displayName };
+}
+
+export async function adminUpdateMember(actor, targetUid, patch) {
+  assertActor(actor);
+  if (actor.role !== 'admin') throw new Error('Only administrators can manage members.');
+  const allowedKeys = ['displayName', 'active', 'memberNumber'];
+  const incomingKeys = Object.keys(patch || {}).filter((key) => allowedKeys.includes(key));
+  if (incomingKeys.length === 0) throw new Error('No changes to save.');
+  if (incomingKeys.some((key) => patch[key] === undefined)) throw new Error('Invalid member update.');
+
+  if (isDemoMode) return demoBackend.adminUpdateMember(actor, targetUid, patch);
+
+  let targetSnap;
+  let usersSnap;
+  try {
+    [targetSnap, usersSnap] = await Promise.all([
+      getDoc(doc(db, 'users', targetUid)),
+      getDocs(collection(db, 'users')),
+    ]);
+  } catch (error) {
+    throw new Error(friendlyFirebaseError(error, 'Could not load the member directory.'));
+  }
+  if (!targetSnap.exists()) throw new Error('Member not found.');
+  const target = { id: targetSnap.id, ...targetSnap.data() };
+  const allUsers = docsFromSnapshot(usersSnap);
+
+  const updates = {};
+  const changes = [];
+
+  if (incomingKeys.includes('displayName')) {
+    const displayName = String(patch.displayName ?? '').trim().replace(/\s+/g, ' ');
+    if (displayName.length < 2 || displayName.length > 80) {
+      throw new Error('Display name must be 2–80 characters.');
+    }
+    if (displayName !== target.displayName) {
+      updates.displayName = displayName;
+      changes.push(`name → ${displayName}`);
+    }
+  }
+  if (incomingKeys.includes('active')) {
+    if (typeof patch.active !== 'boolean') throw new Error('Active status must be true or false.');
+    if (targetUid === actor.uid && patch.active !== true) {
+      throw new Error('You cannot deactivate your own administrator account.');
+    }
+    if (patch.active !== target.active) {
+      updates.active = patch.active;
+      changes.push(patch.active ? 'reactivated' : 'deactivated');
+    }
+  }
+  if (incomingKeys.includes('memberNumber') && target.role === 'member') {
+    const memberNumber = Number(patch.memberNumber);
+    if (!Number.isInteger(memberNumber) || memberNumber < 1 || memberNumber > 10) {
+      throw new Error('Member number must be between 1 and 10.');
+    }
+    const conflict = allUsers.find(
+      (u) => u.uid !== targetUid && u.role === 'member' && u.memberNumber === memberNumber
+    );
+    if (conflict) throw new Error(`Seat #${memberNumber} is already assigned to ${conflict.displayName}.`);
+    if (memberNumber !== target.memberNumber) {
+      updates.memberNumber = memberNumber;
+      changes.push(`seat #${target.memberNumber} → #${memberNumber}`);
+    }
+  }
+  if (changes.length === 0) throw new Error('No changes to save.');
+
+  const nextName = updates.displayName || target.displayName;
+  const audit = auditPayload(actor, {
+    action: 'member.updated',
+    targetId: targetUid,
+    targetLabel: nextName,
+    summary: `Updated member record: ${changes.join(', ')}.`,
+  });
+
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'users', targetUid), { ...updates, updatedAt: serverTimestamp() });
+    batch.set(doc(collection(db, 'auditLogs')), audit);
+    await batch.commit();
+  } catch (error) {
+    throw new Error(friendlyFirebaseError(error, 'The member update could not be saved.'));
+  }
+  return { ...target, ...updates };
+}
+
+export async function updateProjectSettings(actor, patch) {
+  assertActor(actor);
+  if (actor.role !== 'admin') throw new Error('Only administrators can change project settings.');
+  const projectName = String(patch?.projectName ?? '').trim().replace(/\s+/g, ' ');
+  if (projectName.length < 2 || projectName.length > 80) {
+    throw new Error('Project name must be 2–80 characters.');
+  }
+  if (isDemoMode) return demoBackend.updateProjectSettings(actor, { projectName });
+
+  let previousSettings;
+  try {
+    const snap = await getDoc(doc(db, 'projectSettings', 'global'));
+    previousSettings = snap.exists() ? snap.data() : null;
+  } catch (error) {
+    throw new Error(friendlyFirebaseError(error, 'Could not load project settings.'));
+  }
+  if ((previousSettings?.projectName || '') === projectName) throw new Error('No changes to save.');
+
+  const data = {
+    teamSize: 10,
+    currency: 'EGP',
+    projectName,
+    updatedAt: serverTimestamp(),
+    updatedBy: actor.uid,
+  };
+  const audit = auditPayload(actor, {
+    action: 'settings.updated',
+    targetId: 'global',
+    targetLabel: 'Project settings',
+    summary: `Renamed the project from “${previousSettings?.projectName || 'Unnamed'}” to “${projectName}”.`,
+  });
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'projectSettings', 'global'), data);
+    batch.set(doc(collection(db, 'auditLogs')), audit);
+    await batch.commit();
+  } catch (error) {
+    throw new Error(friendlyFirebaseError(error, 'Project settings could not be saved.'));
+  }
+  return data;
+}
+
+export function resetDemoData() {
+  if (!isDemoMode) throw new Error('Demo data can only be reset in demo mode.');
+  return demoBackend.reset();
+}
+
+export async function setProjectSettingsDoc(data) {
+  // Utility for setup tooling; not used by the UI.
+  if (isDemoMode) throw new Error('Not available in demo mode.');
+  await setDoc(doc(db, 'projectSettings', 'global'), data);
+}

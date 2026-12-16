@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="description" content="TeamLedger invoice scan — extract receipt fields in your browser with Tesseract.js, review and correct them next to the original image, then submit for approval." />
+  <title>Invoice Scan · TeamLedger</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/dashboard.css" />
+  <link rel="stylesheet" href="css/responsive.css" />
+</head>
+<body data-page="invoice-scan">
+  <div class="app-shell" id="app-shell" aria-busy="true">
+    <div id="sidebar-root"></div>
+    <div class="shell-main">
+      <div id="mode-banner-root"></div>
+      <header class="topbar" id="topbar-root"></header>
+      <main class="page-main">
+        <div id="page-gate" class="page-gate">
+          <div class="gate-card" role="status" aria-live="polite">
+            <span class="spinner spinner-lg" aria-hidden="true"></span>
+            <h1 class="gate-title">Loading your workspace…</h1>
+            <p class="gate-text">Checking your session and active membership.</p>
+          </div>
+        </div>
+
+        <div id="page-content" class="page-container" hidden>
+          <div class="page-head">
+            <div class="page-head-copy">
+              <p class="eyebrow">Members only</p>
+              <h1 class="page-title">Invoice Scan</h1>
+              <p class="page-sub">Capture or upload a receipt, let OCR read it in your browser, then compare and correct every field beside the original image. Nothing is submitted — and nothing is approved — until you verify it.</p>
+            </div>
+            <div class="page-actions">
+              <a class="btn btn-secondary" href="expenses.html?action=new">
+                <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>
+                <span>Enter manually instead</span>
+              </a>
+            </div>
+          </div>
+
+          <div id="ocr-notices" class="stack-sm" hidden></div>
+
+          <div class="ocr-layout">
+            <!-- Left: original image + OCR engine controls -->
+            <section class="card ocr-source-card" aria-labelledby="ocr-source-title">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" id="ocr-source-title">Original invoice</h2>
+                  <p class="card-sub">The image is read locally by Tesseract.js. It is only uploaded when you submit the verified expense.</p>
+                </div>
+              </div>
+              <div class="ocr-source-body">
+                <div class="ocr-drop" id="ocr-drop" tabindex="0" role="button" aria-label="Drop an invoice image here, or use the buttons below to choose or capture one">
+                  <span class="ocr-drop-icon" aria-hidden="true">
+                    <svg class="icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/></svg>
+                  </span>
+                  <strong>Drop an invoice photo here</strong>
+                  <span>JPG, PNG, or WEBP · up to 10 MB · keep the receipt flat and well lit</span>
+                </div>
+                <input type="file" id="ocr-file-input" accept="image/jpeg,image/png,image/webp" class="sr-only" tabindex="-1" aria-hidden="true" />
+                <input type="file" id="ocr-camera-input" accept="image/jpeg,image/png,image/webp" capture="environment" class="sr-only" tabindex="-1" aria-hidden="true" />
+
+                <div class="ocr-source-actions">
+                  <button type="button" class="btn btn-secondary" id="ocr-camera-btn">
+                    <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13.5" r="3.5"/></svg>
+                    <span>Take photo</span>
+                  </button>
+                  <button type="button" class="btn btn-secondary" id="ocr-file-btn">
+                    <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Z"/><path d="M14 3v6h6"/><path d="M8 13h8M8 17h5"/></svg>
+                    <span>Choose image</span>
+                  </button>
+                </div>
+
+                <div class="ocr-preview" id="ocr-preview" hidden>
+                  <img id="ocr-preview-img" alt="Invoice image selected for scanning" />
+                  <button type="button" class="icon-btn ocr-preview-remove" id="ocr-remove-btn" aria-label="Remove selected invoice image" title="Remove image">
+                    <svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+                  </button>
+                </div>
+
+                <div class="ocr-controls">
+                  <div class="field">
+                    <label for="ocr-language">OCR language</label>
+                    <select id="ocr-language">
+                      <option value="eng" selected>English</option>
+                      <option value="ara+eng">Arabic + English (where language data is available)</option>
+                      <option value="ara">Arabic</option>
+                    </select>
+                  </div>
+                  <button type="button" class="btn btn-primary" id="ocr-scan-btn" disabled>
+                    <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg>
+                    <span id="ocr-scan-btn-label">Extract invoice data</span>
+                  </button>
+                  <button type="button" class="btn btn-ghost" id="ocr-cancel-btn" hidden>
+                    <span>Cancel scan</span>
+                  </button>
+                </div>
+
+                <div class="ocr-progress" id="ocr-progress" role="status" aria-live="polite" hidden>
+                  <div class="ocr-progress-top">
+                    <span id="ocr-progress-label">Loading OCR engine…</span>
+                    <span id="ocr-progress-pct">0%</span>
+                  </div>
+                  <div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="ocr-progress-meter">
+                    <div class="meter-fill" id="ocr-progress-bar" style="width: 0%;"></div>
+                  </div>
+                  <p class="ocr-status-note" id="ocr-progress-note">The first scan downloads the OCR engine and language data (a few MB), so it can take a little longer. Later scans are faster.</p>
+                </div>
+
+                <p class="helper-note">
+                  <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.2c0 4.6 3.2 8.2 7.5 9.8 4.3-1.6 7.5-5.2 7.5-9.8V6L12 3Z"/><path d="m9 12 2 2 4-4"/></svg>
+                  <span>OCR runs entirely in this browser tab. The extracted text is only stored if you submit the verified expense, and an administrator still reviews it before it counts in the ledger.</span>
+                </p>
+              </div>
+            </section>
+
+            <!-- Right: review form / placeholder / success -->
+            <section class="card" id="ocr-review-card" aria-labelledby="ocr-review-title">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" id="ocr-review-title">Review &amp; verify</h2>
+                  <p class="card-sub">OCR can misread receipts. Compare every highlighted field and line item with the original image, fix anything that is wrong, and fill in anything that was missed.</p>
+                </div>
+              </div>
+
+              <!-- Placeholder before extraction -->
+              <div class="ocr-placeholder" id="ocr-placeholder">
+                <span class="ocr-placeholder-icon" aria-hidden="true">
+                  <svg class="icon" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg>
+                </span>
+                <h3>Scan an invoice to prefill this form</h3>
+                <p>Add a photo on the left and choose <strong>Extract invoice data</strong>. Extracted fields appear here beside the original image for you to check.</p>
+                <ol class="ocr-placeholder-steps">
+                  <li><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Capture or upload a clear invoice or receipt photo.</span></li>
+                  <li><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Review supplier, invoice number, date, items, subtotal, tax, discount, and total.</span></li>
+                  <li><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Confirm the arithmetic check passes and tick the verification box.</span></li>
+                  <li><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Submit for administrator approval — OCR never approves or posts an expense.</span></li>
+                </ol>
+              </div>
+
+              <!-- Review form -->
+              <div id="ocr-form-wrap" hidden>
+                <div class="ocr-form-body">
+                  <div class="ocr-meta-bar" id="ocr-meta-bar"></div>
+                  <div class="ocr-warning-list" id="ocr-warnings"></div>
+                  <div class="form-alert form-alert-error" id="ocr-form-error" role="alert" tabindex="-1" hidden></div>
+
+                  <form id="ocr-form" novalidate>
+                    <section class="form-section">
+                      <div class="form-section-head">
+                        <div>
+                          <h3 class="form-section-title"><span class="form-section-num">1</span>Invoice details</h3>
+                          <p class="form-section-desc">Check each value against the original. Fields flagged <span class="field-flag">Check</span> were uncertain or not detected — editing one marks it confirmed.</p>
+                        </div>
+                      </div>
+                      <div class="form-grid">
+                        <div class="field" data-field-wrap="storeName">
+                          <label for="ocr-supplier">Supplier / store name <span class="req" aria-hidden="true">*</span> <span class="field-flag" data-flag-for="storeName" hidden>Check</span></label>
+                          <input id="ocr-supplier" name="supplier" type="text" maxlength="120" autocomplete="off" placeholder="As printed on the invoice" />
+                          <p class="field-error" data-error-for="supplier" hidden></p>
+                        </div>
+                        <div class="field">
+                          <label for="ocr-category">Category <span class="req" aria-hidden="true">*</span></label>
+                          <select id="ocr-category" name="category">
+                            <option value="">Choose a category…</option>
+                            <option value="Electronics">Electronics</option>
+                            <option value="Sensors">Sensors</option>
+                            <option value="Components">Components</option>
+                            <option value="Subscriptions">Subscriptions</option>
+                            <option value="Software">Software</option>
+                            <option value="Mechanical Parts">Mechanical Parts</option>
+                            <option value="Transportation">Transportation</option>
+                            <option value="Shipping">Shipping</option>
+                            <option value="Other">Other</option>
+                          </select>
+                          <p class="field-hint">Receipts rarely print a category — choose the best match.</p>
+                          <p class="field-error" data-error-for="category" hidden></p>
+                        </div>
+                        <div class="field" data-field-wrap="invoiceNumber">
+                          <label for="ocr-invoice">Invoice number <span class="optional">optional</span> <span class="field-flag" data-flag-for="invoiceNumber" hidden>Check</span></label>
+                          <input id="ocr-invoice" name="invoiceNumber" type="text" maxlength="80" autocomplete="off" placeholder="As printed on the invoice" />
+                        </div>
+                        <div class="field" data-field-wrap="purchaseDate">
+                          <label for="ocr-date">Purchase date <span class="req" aria-hidden="true">*</span> <span class="field-flag" data-flag-for="purchaseDate" hidden>Check</span></label>
+                          <input id="ocr-date" name="purchaseDate" type="date" />
+                          <p class="field-error" data-error-for="purchaseDate" hidden></p>
+                        </div>
+                        <div class="field">
+                          <label for="ocr-source">Payment source <span class="req" aria-hidden="true">*</span></label>
+                          <select id="ocr-source" name="paymentSource">
+                            <option value="personal">Personally Paid — I paid and should be reimbursed</option>
+                            <option value="shared">Shared Project Funds — paid from the team pool</option>
+                          </select>
+                          <p class="field-hint">Shared-funded purchases do not add to your personal credit.</p>
+                        </div>
+                        <div class="field" data-field-wrap="currency">
+                          <label for="ocr-currency">Currency <span class="field-flag" data-flag-for="currency" hidden>Check</span></label>
+                          <input id="ocr-currency" name="currency" type="text" value="EGP" readonly />
+                          <p class="field-hint" id="ocr-currency-hint">Amounts are stored as integer piastres (EGP 1.00 = 100 piastres).</p>
+                        </div>
+                      </div>
+                    </section>
+
+                    <section class="form-section">
+                      <div class="form-section-head">
+                        <div>
+                          <h3 class="form-section-title"><span class="form-section-num">2</span>Line items</h3>
+                          <p class="form-section-desc">Quantity × unit price is calculated automatically. Add missing items and remove anything that is not on the invoice.</p>
+                        </div>
+                        <button type="button" class="btn btn-secondary btn-sm" id="ocr-add-line">
+                          <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                          <span>Add item</span>
+                        </button>
+                      </div>
+                      <div class="line-items">
+                        <div class="line-items-head" aria-hidden="true">
+                          <span>Description</span><span>Qty</span><span>Unit price (EGP)</span><span>Line total</span><span></span>
+                        </div>
+                        <div id="ocr-line-items"></div>
+                      </div>
+                      <div class="line-sum-hint">
+                        <span>Line items sum: <strong id="ocr-line-sum">—</strong></span>
+                        <button type="button" class="btn-link" id="ocr-apply-line-sum">Use this as subtotal</button>
+                      </div>
+                    </section>
+
+                    <section class="form-section">
+                      <div class="form-section-head">
+                        <div>
+                          <h3 class="form-section-title"><span class="form-section-num">3</span>Totals &amp; arithmetic check</h3>
+                          <p class="form-section-desc">Missing values are left blank — never guessed. Enter what is printed, using 0.00 for tax or discount only when the invoice shows none.</p>
+                        </div>
+                      </div>
+                      <div class="totals-panel">
+                        <div class="field" data-field-wrap="subtotal">
+                          <label for="ocr-subtotal">Subtotal (EGP) <span class="req" aria-hidden="true">*</span> <span class="field-flag" data-flag-for="subtotal" hidden>Check</span></label>
+                          <div class="money-field"><span class="currency-prefix">EGP</span><input id="ocr-subtotal" name="subtotal" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" /></div>
+                        </div>
+                        <div class="field" data-field-wrap="tax">
+                          <label for="ocr-tax">Tax / VAT (EGP) <span class="req" aria-hidden="true">*</span> <span class="field-flag" data-flag-for="tax" hidden>Check</span></label>
+                          <div class="money-field"><span class="currency-prefix">EGP</span><input id="ocr-tax" name="tax" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" /></div>
+                        </div>
+                        <div class="field" data-field-wrap="discount">
+                          <label for="ocr-discount">Discount (EGP) <span class="req" aria-hidden="true">*</span> <span class="field-flag" data-flag-for="discount" hidden>Check</span></label>
+                          <div class="money-field"><span class="currency-prefix">EGP</span><input id="ocr-discount" name="discount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" /></div>
+                        </div>
+                        <div class="field" data-field-wrap="totalAmount">
+                          <label for="ocr-total">Grand total (EGP) <span class="req" aria-hidden="true">*</span> <span class="field-flag" data-flag-for="totalAmount" hidden>Check</span></label>
+                          <div class="money-field"><span class="currency-prefix">EGP</span><input id="ocr-total" name="totalAmount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" /></div>
+                        </div>
+                      </div>
+                      <div class="math-feedback" id="ocr-math-feedback" aria-live="polite"></div>
+                    </section>
+
+                    <section class="form-section">
+                      <div class="form-section-head">
+                        <div>
+                          <h3 class="form-section-title"><span class="form-section-num">4</span>OCR evidence &amp; verification</h3>
+                          <p class="form-section-desc">The raw OCR text and extraction summary are stored with the expense so reviewers can see what was read.</p>
+                        </div>
+                      </div>
+                      <div class="ocr-evidence" id="ocr-evidence">
+                        <div id="ocr-evidence-summary"></div>
+                        <details>
+                          <summary>Show raw OCR text</summary>
+                          <pre id="ocr-raw-text"></pre>
+                        </details>
+                      </div>
+                      <div class="ocr-verify-box">
+                        <label class="inline-check" for="ocr-verify-check" style="white-space: normal; align-items: flex-start;">
+                          <input type="checkbox" id="ocr-verify-check" style="margin-top: 2px;" />
+                          <span>
+                            <strong style="display: block; color: var(--ink);">I verified these values against the original invoice</strong>
+                            <span class="field-hint" style="margin-top: 2px;">I compared every field and line item with the image, corrected anything OCR misread, and filled in missing values from the receipt. I understand the expense stays <strong>Pending</strong> until an administrator approves it.</span>
+                          </span>
+                        </label>
+                      </div>
+                    </section>
+
+                    <div class="form-actions form-actions-split">
+                      <button type="button" class="btn btn-ghost" id="ocr-reset-btn">
+                        <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.6 4.5L20 16"/><path d="M20 20v-4h-4"/></svg>
+                        <span>Discard extraction</span>
+                      </button>
+                      <button type="submit" class="btn btn-primary" id="ocr-submit" disabled>
+                        <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+                        <span>Submit verified expense</span>
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+
+              <!-- Success state -->
+              <div class="ocr-success" id="ocr-success" hidden>
+                <span class="ocr-success-icon" aria-hidden="true">
+                  <svg class="icon" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16.5 9.5"/></svg>
+                </span>
+                <h3 id="ocr-success-title">Expense submitted for approval</h3>
+                <p id="ocr-success-message">The verified expense and the private receipt image were submitted. It stays Pending until an administrator reviews it.</p>
+                <div class="form-actions" style="justify-content: center;">
+                  <a class="btn btn-primary" href="expenses.html" id="ocr-success-expenses">
+                    <span>View my expenses</span>
+                  </a>
+                  <button type="button" class="btn btn-secondary" id="ocr-another-btn">
+                    <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                    <span>Scan another invoice</span>
+                  </button>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <noscript>
+    <p style="padding: 24px; text-align: center;">TeamLedger needs JavaScript enabled to load your workspace.</p>
+  </noscript>
+  <script type="module" src="js/invoice-ocr.js"></script>
+</body>
+</html>

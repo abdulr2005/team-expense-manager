@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="description" content="TeamLedger approvals — administrators review expenses, verify payments, post immutable ledger adjustments, and read the append-only audit log." />
+  <title>Approvals · TeamLedger</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/dashboard.css" />
+  <link rel="stylesheet" href="css/responsive.css" />
+</head>
+<body data-page="approvals">
+  <div class="app-shell" id="app-shell" aria-busy="true">
+    <div id="sidebar-root"></div>
+    <div class="shell-main">
+      <div id="mode-banner-root"></div>
+      <header class="topbar" id="topbar-root"></header>
+      <main class="page-main">
+        <div id="page-gate" class="page-gate">
+          <div class="gate-card" role="status" aria-live="polite">
+            <span class="spinner spinner-lg" aria-hidden="true"></span>
+            <h1 class="gate-title">Loading your workspace…</h1>
+            <p class="gate-text">Checking your session and active membership.</p>
+          </div>
+        </div>
+
+        <div id="page-content" class="page-container" hidden>
+          <div class="page-head">
+            <div class="page-head-copy">
+              <p class="eyebrow">Administration</p>
+              <h1 class="page-title">Approvals</h1>
+              <p class="page-sub">Review pending submissions, verify member payments, post immutable corrections or reversals, and inspect the append-only audit log. Approved and verified records are never edited in place.</p>
+            </div>
+            <div class="page-actions">
+              <a class="btn btn-secondary" href="members.html">
+                <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 5a3.5 3.5 0 0 1 0 6.8"/><path d="M18 14.5a5.5 5.5 0 0 1 3.5 5.1"/></svg>
+                <span>Manage members</span>
+              </a>
+            </div>
+          </div>
+
+          <div id="approvals-notices" class="stack-sm" hidden></div>
+
+          <div class="tabs" role="tablist" aria-label="Administration sections">
+            <button type="button" class="tab-btn is-active" role="tab" id="tab-btn-expenses" data-tab="expenses" aria-selected="true" aria-controls="panel-expenses">
+              <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>
+              <span>Expenses</span><span class="tab-count" data-tab-count="expenses">0</span>
+            </button>
+            <button type="button" class="tab-btn" role="tab" id="tab-btn-payments" data-tab="payments" aria-selected="false" aria-controls="panel-payments" tabindex="-1">
+              <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18"/><circle cx="16.5" cy="15" r="1"/></svg>
+              <span>Payments</span><span class="tab-count" data-tab-count="payments">0</span>
+            </button>
+            <button type="button" class="tab-btn" role="tab" id="tab-btn-adjustments" data-tab="adjustments" aria-selected="false" aria-controls="panel-adjustments" tabindex="-1">
+              <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/></svg>
+              <span>Adjustments</span><span class="tab-count" data-tab-count="adjustments">0</span>
+            </button>
+            <button type="button" class="tab-btn" role="tab" id="tab-btn-audit" data-tab="audit" aria-selected="false" aria-controls="panel-audit" tabindex="-1">
+              <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Z"/><path d="M14 3v6h6"/><path d="M8 13h8M8 17h5"/></svg>
+              <span>Audit log</span><span class="tab-count" data-tab-count="audit">0</span>
+            </button>
+          </div>
+
+          <!-- ============================= EXPENSES ============================= -->
+          <section class="tab-panel" id="panel-expenses" role="tabpanel" aria-labelledby="tab-btn-expenses">
+            <div class="toolbar-card" role="search">
+              <div class="filter-chips" id="approval-expense-chips" role="group" aria-label="Filter expenses by status"></div>
+              <div class="toolbar-right">
+                <div class="search-field">
+                  <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                  <input type="search" id="approval-expense-search" placeholder="Search supplier, member, invoice…" aria-label="Search expense submissions" autocomplete="off" />
+                </div>
+              </div>
+            </div>
+
+            <section class="card" aria-labelledby="approval-expenses-title">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" id="approval-expenses-title">Expense submissions</h2>
+                  <p class="card-sub" id="approval-expense-sub">Loading expense submissions…</p>
+                </div>
+              </div>
+              <div class="card-body card-body-flush" id="approval-expenses-table" aria-live="polite"></div>
+              <p class="table-foot-note">
+                Approving a <strong>personally paid</strong> expense adds it to total project expenses and to that member’s credit (reimbursable advance). Approving a <strong>shared-funds</strong> expense adds it to total project expenses only. Rejections require a short reason and leave balances unchanged.
+              </p>
+            </section>
+          </section>
+
+          <!-- ============================= PAYMENTS ============================= -->
+          <section class="tab-panel" id="panel-payments" role="tabpanel" aria-labelledby="tab-btn-payments" hidden>
+            <div class="toolbar-card" role="search">
+              <div class="filter-chips" id="approval-payment-chips" role="group" aria-label="Filter payments by status"></div>
+              <div class="toolbar-right">
+                <div class="search-field">
+                  <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                  <input type="search" id="approval-payment-search" placeholder="Search member, method, date…" aria-label="Search payment submissions" autocomplete="off" />
+                </div>
+              </div>
+            </div>
+
+            <section class="card" aria-labelledby="approval-payments-title">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" id="approval-payments-title">Payment submissions</h2>
+                  <p class="card-sub" id="approval-payment-sub">Loading payment submissions…</p>
+                </div>
+              </div>
+              <div class="card-body card-body-flush" id="approval-payments-table" aria-live="polite"></div>
+              <p class="table-foot-note">
+                Verifying a payment adds its amount to the member’s credit and reduces their remaining balance. Pending and rejected payments never count toward member credit. Check the proof image (or confirm cash in person) before verifying.
+              </p>
+            </section>
+          </section>
+
+          <!-- ============================ ADJUSTMENTS =========================== -->
+          <section class="tab-panel" id="panel-adjustments" role="tabpanel" aria-labelledby="tab-btn-adjustments" hidden>
+            <div class="adjustments-layout">
+              <section class="card" aria-labelledby="adjustment-form-title">
+                <div class="card-header">
+                  <div>
+                    <h2 class="card-title" id="adjustment-form-title">Post an adjustment</h2>
+                    <p class="card-sub">Submitted expense and payment records are immutable. Corrections, manual credits, and reversals are posted here as new, append-only adjustment records.</p>
+                  </div>
+                </div>
+                <div class="adjustment-form-body">
+                  <form id="adjustment-form" novalidate>
+                    <div id="adj-form-error" class="form-alert form-alert-error" role="alert" tabindex="-1" hidden></div>
+                    <div class="form-grid">
+                      <div class="field">
+                        <label for="adj-member">Affected team member <span class="req" aria-hidden="true">*</span></label>
+                        <select id="adj-member" name="memberId">
+                          <option value="">Choose a member…</option>
+                        </select>
+                        <p class="field-error" data-error-for="memberId" hidden></p>
+                      </div>
+                      <div class="field">
+                        <label for="adj-kind">Adjustment kind <span class="req" aria-hidden="true">*</span></label>
+                        <select id="adj-kind" name="kind">
+                          <option value="correction">Correction</option>
+                          <option value="reversal">Reversal of an earlier adjustment</option>
+                          <option value="manual">Manual credit / charge</option>
+                        </select>
+                      </div>
+                      <div class="field span-2" id="adj-reverse-field" hidden>
+                        <label for="adj-reverse">Adjustment to reverse <span class="req" aria-hidden="true">*</span></label>
+                        <select id="adj-reverse" name="reversesAdjustmentId"></select>
+                        <p class="field-hint">Reversals must mirror the original adjustment exactly with the opposite amount. Each adjustment can be reversed only once, and a reversal cannot itself be reversed.</p>
+                      </div>
+                      <div class="field">
+                        <label for="adj-type">Adjustment type <span class="req" aria-hidden="true">*</span></label>
+                        <select id="adj-type" name="type">
+                          <option value="personal_expense">Personally paid expense correction</option>
+                          <option value="shared_expense">Shared-funds expense correction</option>
+                          <option value="payment">Verified payment correction</option>
+                          <option value="manual_credit">Manual credit or charge</option>
+                        </select>
+                        <p class="field-error" data-error-for="type" hidden></p>
+                      </div>
+                      <div class="field" id="adj-target-field">
+                        <label for="adj-target">Related record ID <span class="optional">optional</span></label>
+                        <input id="adj-target" name="targetId" type="text" maxlength="128" autocomplete="off" placeholder="e.g. exp-6 or pay-7" />
+                        <p class="field-hint">The expense, payment, or adjustment this correction refers to.</p>
+                      </div>
+                      <div class="field span-2">
+                        <label for="adj-amount">Signed amount (EGP) <span class="req" aria-hidden="true">*</span></label>
+                        <div class="money-field">
+                          <span class="currency-prefix">EGP</span>
+                          <input id="adj-amount" name="amount" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. -50.00 or 120.50" />
+                        </div>
+                        <p class="field-hint" id="adj-amount-hint">Use a minus sign to reduce a total or credit, or a plain/plus amount to increase it. Stored as integer piastres.</p>
+                        <p class="field-error" data-error-for="amount" hidden></p>
+                      </div>
+                      <div class="field span-2">
+                        <label for="adj-reason">Reason <span class="req" aria-hidden="true">*</span></label>
+                        <textarea id="adj-reason" name="reason" rows="3" maxlength="500" placeholder="Explain why this adjustment is needed (5–500 characters). This is stored permanently in the ledger and audit log."></textarea>
+                        <p class="field-error" data-error-for="reason" hidden></p>
+                      </div>
+                    </div>
+
+                    <div class="type-preview" id="adj-preview" style="margin-top: 14px;"></div>
+
+                    <div class="form-actions" style="margin-top: 16px;">
+                      <button type="button" class="btn btn-ghost" id="adj-reset">Reset form</button>
+                      <button type="submit" class="btn btn-primary" id="adj-submit">
+                        <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                        <span>Post adjustment</span>
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </section>
+
+              <section class="card" aria-labelledby="adjustment-ledger-title">
+                <div class="card-header">
+                  <div>
+                    <h2 class="card-title" id="adjustment-ledger-title">Adjustment ledger</h2>
+                    <p class="card-sub" id="adj-ledger-sub">Loading adjustments…</p>
+                  </div>
+                </div>
+                <div class="card-body card-body-flush">
+                  <div class="adjustment-list" id="adjustments-ledger" aria-live="polite"></div>
+                </div>
+                <p class="table-foot-note">Adjustment records are append-only: they cannot be edited or deleted. To undo an adjustment, post a reversal that mirrors it with the opposite amount.</p>
+              </section>
+            </div>
+          </section>
+
+          <!-- =============================== AUDIT ============================== -->
+          <section class="tab-panel" id="panel-audit" role="tabpanel" aria-labelledby="tab-btn-audit" hidden>
+            <div class="toolbar-card" role="search">
+              <div class="filter-chips">
+                <span class="badge badge-slate no-dot" style="min-height: 34px; padding: 0 12px;">Append-only log</span>
+              </div>
+              <div class="toolbar-right">
+                <select id="audit-action-filter" aria-label="Filter audit log by action" style="min-height: 40px; max-width: 230px;">
+                  <option value="all">All actions</option>
+                  <option value="expense.submitted">Expense submitted</option>
+                  <option value="expense.approved">Expense approved</option>
+                  <option value="expense.rejected">Expense rejected</option>
+                  <option value="payment.submitted">Payment submitted</option>
+                  <option value="payment.verified">Payment verified</option>
+                  <option value="payment.rejected">Payment rejected</option>
+                  <option value="adjustment.created">Adjustment posted</option>
+                  <option value="member.updated">Member updated</option>
+                  <option value="settings.updated">Settings updated</option>
+                </select>
+                <div class="search-field">
+                  <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                  <input type="search" id="audit-search" placeholder="Search actor, target, summary…" aria-label="Search audit log" autocomplete="off" />
+                </div>
+              </div>
+            </div>
+
+            <section class="card" aria-labelledby="audit-table-title">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" id="audit-table-title">Audit log</h2>
+                  <p class="card-sub" id="audit-table-sub">Loading audit entries…</p>
+                </div>
+              </div>
+              <div class="card-body card-body-flush" id="audit-table" aria-live="polite"></div>
+              <p class="table-foot-note">Every submission, review, adjustment, member update, and settings change is recorded here. Audit entries are append-only and readable only by administrators; they cannot be edited or deleted from the app or by Security Rules.</p>
+            </section>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- ============================ REVIEW DIALOG ============================ -->
+  <dialog class="modal modal-xl" id="review-dialog" aria-labelledby="review-dialog-title">
+    <div class="modal-header">
+      <div>
+        <p class="eyebrow" id="review-dialog-eyebrow">Review submission</p>
+        <h2 class="modal-title" id="review-dialog-title">Review</h2>
+        <p class="modal-subtitle" id="review-dialog-subtitle"></p>
+      </div>
+      <button type="button" class="icon-btn" data-close-dialog aria-label="Close review dialog">
+        <svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+
+    <div class="modal-body">
+      <div class="review-layout">
+        <div class="review-receipt" id="review-receipt"></div>
+        <div class="review-details" id="review-details"></div>
+      </div>
+    </div>
+
+    <div class="modal-footer review-footer">
+      <div class="review-note-field" id="review-note-field">
+        <label for="review-note">Review note <span class="optional">required when rejecting</span></label>
+        <textarea id="review-note" rows="2" maxlength="500" placeholder="Add context for the team member (3–500 characters if rejecting)…"></textarea>
+        <p class="field-error" id="review-note-error" hidden></p>
+      </div>
+      <div class="review-buttons">
+        <button type="button" class="btn btn-ghost" id="review-cancel-btn" data-close-dialog>Cancel</button>
+        <button type="button" class="btn btn-danger-soft" id="review-reject-btn">
+          <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></svg>
+          <span id="review-reject-label">Reject</span>
+        </button>
+        <button type="button" class="btn btn-primary" id="review-approve-btn">
+          <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+          <span id="review-approve-label">Approve</span>
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <noscript>
+    <p style="padding: 24px; text-align: center;">TeamLedger needs JavaScript enabled to load your workspace.</p>
+  </noscript>
+  <script type="module" src="js/admin.js"></script>
+</body>
+</html>

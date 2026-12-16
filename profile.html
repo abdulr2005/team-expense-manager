@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="description" content="TeamLedger profile — your account details, personal balance snapshot, workspace settings, and security options." />
+  <title>Profile · TeamLedger</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/dashboard.css" />
+  <link rel="stylesheet" href="css/responsive.css" />
+</head>
+<body data-page="profile">
+  <div class="app-shell" id="app-shell" aria-busy="true">
+    <div id="sidebar-root"></div>
+    <div class="shell-main">
+      <div id="mode-banner-root"></div>
+      <header class="topbar" id="topbar-root"></header>
+      <main class="page-main">
+        <div id="page-gate" class="page-gate">
+          <div class="gate-card" role="status" aria-live="polite">
+            <span class="spinner spinner-lg" aria-hidden="true"></span>
+            <h1 class="gate-title">Loading your workspace…</h1>
+            <p class="gate-text">Checking your session and active membership.</p>
+          </div>
+        </div>
+
+        <div id="page-content" class="page-container" hidden>
+          <div class="page-head">
+            <div class="page-head-copy">
+              <p class="eyebrow">Account</p>
+              <h1 class="page-title">Profile</h1>
+              <p class="page-sub">Manage your display name, review your personal ledger position, and see the security and workspace settings that apply to your account.</p>
+            </div>
+          </div>
+
+          <div class="profile-grid">
+            <div class="stack">
+              <section class="card" aria-labelledby="profile-account-title">
+                <div id="profile-identity" class="profile-hero"></div>
+                <div class="card-body">
+                  <form id="profile-name-form" class="stack-sm" novalidate hidden>
+                    <div class="field">
+                      <label for="profile-display-name">Display name <span class="req" aria-hidden="true">*</span></label>
+                      <input id="profile-display-name" name="displayName" type="text" maxlength="80" autocomplete="name" />
+                      <p class="field-hint">Shown to the team next to your expenses, payments, and balances. 2–80 characters.</p>
+                    </div>
+                    <div class="form-actions">
+                      <button type="submit" class="btn btn-primary btn-sm">
+                        <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+                        <span>Save name</span>
+                      </button>
+                    </div>
+                  </form>
+
+                  <div class="form-grid" style="margin-top: 18px;">
+                    <div class="field">
+                      <label for="profile-email">Sign-in email</label>
+                      <input id="profile-email" type="email" readonly tabindex="-1" />
+                    </div>
+                    <div class="field">
+                      <label for="profile-role">Role</label>
+                      <input id="profile-role" type="text" readonly tabindex="-1" />
+                    </div>
+                    <div class="field">
+                      <label for="profile-seat">Member seat</label>
+                      <input id="profile-seat" type="text" readonly tabindex="-1" />
+                    </div>
+                    <div class="field">
+                      <label for="profile-status">Account status</label>
+                      <input id="profile-status" type="text" readonly tabindex="-1" />
+                    </div>
+                  </div>
+                  <p class="helper-note" style="margin-top: 14px;">
+                    <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+                    <span>Your role, member seat, and email address cannot be changed from this page. Contact an administrator if any of them are wrong.</span>
+                  </p>
+                </div>
+              </section>
+
+              <section class="card" id="profile-security" hidden aria-labelledby="profile-security-title">
+                <div class="card-header">
+                  <div>
+                    <h2 class="card-title" id="profile-security-title">Security &amp; session</h2>
+                    <p class="card-sub">Password resets are handled by Firebase Authentication. Signing out ends this session on this device.</p>
+                  </div>
+                </div>
+                <div class="card-body stack-sm">
+                  <div class="security-actions">
+                    <p><strong>Password</strong>Send a password reset link to your sign-in email address.</p>
+                    <button type="button" class="btn btn-secondary btn-sm" id="profile-reset-password">
+                      <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg>
+                      <span>Send reset email</span>
+                    </button>
+                  </div>
+                  <div class="security-actions">
+                    <p><strong>Current session</strong>Sign out of TeamLedger on this browser.</p>
+                    <button type="button" class="btn btn-secondary btn-sm" id="profile-signout">
+                      <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="m15 16 4-4-4-4"/><path d="M19 12H9"/></svg>
+                      <span>Sign out</span>
+                    </button>
+                  </div>
+                </div>
+              </section>
+            </div>
+
+            <div class="stack">
+              <section class="card" aria-labelledby="profile-finance-title">
+                <div class="card-header">
+                  <div>
+                    <h2 class="card-title" id="profile-finance-title">Personal ledger snapshot</h2>
+                    <p class="card-sub">Live balance calculated from approved expenses, verified payments, and posted adjustments.</p>
+                  </div>
+                </div>
+                <div class="card-body" id="profile-finance" aria-live="polite">
+                  <p class="muted small">Loading your balance…</p>
+                </div>
+              </section>
+
+              <section class="card" aria-labelledby="workspace-settings-title">
+                <div class="card-header">
+                  <div>
+                    <h2 class="card-title" id="workspace-settings-title">Workspace settings</h2>
+                    <p class="card-sub">Project-wide configuration stored in <code>projectSettings/global</code>.</p>
+                  </div>
+                </div>
+                <div class="card-body">
+                  <div id="workspace-settings-view">
+                    <p class="muted small">Loading workspace settings…</p>
+                  </div>
+                  <form id="project-settings-form" class="settings-form" novalidate hidden>
+                    <div class="field">
+                      <label for="project-name-input">Project name <span class="req" aria-hidden="true">*</span></label>
+                      <input id="project-name-input" name="projectName" type="text" maxlength="80" autocomplete="off" />
+                      <p class="field-hint">Shown on the dashboard and workspace. 2–80 characters. Team size (10) and currency (EGP) are fixed by the ledger rules.</p>
+                    </div>
+                    <div class="form-actions">
+                      <button type="submit" class="btn btn-primary btn-sm">
+                        <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+                        <span>Save settings</span>
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </section>
+
+              <section class="card" id="profile-demo-tools" hidden aria-labelledby="demo-tools-title">
+                <div class="card-header">
+                  <div>
+                    <h2 class="card-title" id="demo-tools-title">Demo data tools</h2>
+                    <p class="card-sub">This deployment is running in local demo mode. Data lives only in this browser.</p>
+                  </div>
+                </div>
+                <div class="card-body">
+                  <div class="danger-zone">
+                    <div class="danger-zone-copy">
+                      <strong>Reset local demo data</strong>
+                      <span>Restores the sample team, expenses, payments, adjustments, and audit log, and removes files you uploaded. Only affects this browser.</span>
+                    </div>
+                    <button type="button" class="btn btn-secondary btn-sm" id="reset-demo-data">
+                      <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.6 4.5L20 16"/><path d="M20 20v-4h-4"/></svg>
+                      <span>Reset demo data</span>
+                    </button>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <noscript>
+    <p style="padding: 24px; text-align: center;">TeamLedger needs JavaScript enabled to load your workspace.</p>
+  </noscript>
+  <script type="module" src="js/auth.js"></script>
+</body>
+</html>

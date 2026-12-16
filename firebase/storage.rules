@@ -1,0 +1,76 @@
+rules_version = '2';
+
+// ===========================================================================
+// TeamLedger — Cloud Storage Security Rules
+// ===========================================================================
+// Receipts and payment proofs are private files:
+//
+//   receipts/{ownerUid}/{expenseId}/{fileName}
+//   proofs/{ownerUid}/{paymentId}/{fileName}
+//
+//  * read   : active owner or active administrator only
+//  * create : active MEMBERS only, inside their own folder, JPG/PNG/WEBP,
+//             non-empty, 10 MB or smaller (administrators cannot upload)
+//  * update : never
+//  * delete : never (files are retained as financial evidence)
+//
+// The rules use cross-service Firestore lookups (rules_version '2') to make
+// sure membership is still active at the moment of the Storage request.
+//
+// Deploy with:  firebase deploy --only storage
+// Also configure a CORS policy on the bucket for direct browser uploads —
+// see README.md ("Storage CORS").
+// ===========================================================================
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function userDocPath(uid) {
+      return /databases/(default)/documents/users/$(uid);
+    }
+
+    function isActive() {
+      return request.auth != null
+        && firestore.exists(userDocPath(request.auth.uid))
+        && firestore.get(userDocPath(request.auth.uid)).data.active == true
+        && firestore.get(userDocPath(request.auth.uid)).data.role in ['admin', 'member'];
+    }
+
+    function isAdmin() {
+      return isActive() && firestore.get(userDocPath(request.auth.uid)).data.role == 'admin';
+    }
+
+    function isMember() {
+      return isActive() && firestore.get(userDocPath(request.auth.uid)).data.role == 'member';
+    }
+
+    function canRead(ownerId) {
+      return isActive() && (request.auth.uid == ownerId || isAdmin());
+    }
+
+    function isAllowedImage() {
+      return request.resource.contentType.matches('^image/(jpeg|png|webp)$')
+        && request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024;
+    }
+
+    // Expense receipts. `resource == null` restricts writes to brand-new
+    // objects: Cloud Storage evaluates content overwrites as `create`
+    // operations too, so without it a member could replace a receipt that an
+    // administrator already reviewed (same path, new bytes).
+    match /receipts/{ownerId}/{expenseId}/{fileName} {
+      allow read: if canRead(ownerId);
+      allow create: if resource == null && isMember() && request.auth.uid == ownerId && isAllowedImage();
+      allow update, delete: if false;
+    }
+
+    // Payment proofs
+    match /proofs/{ownerId}/{paymentId}/{fileName} {
+      allow read: if canRead(ownerId);
+      allow create: if resource == null && isMember() && request.auth.uid == ownerId && isAllowedImage();
+      allow update, delete: if false;
+    }
+
+    // Everything else (any other path) is denied.
+  }
+}

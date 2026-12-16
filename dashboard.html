@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="description" content="TeamLedger dashboard — live project expenses, verified payments, personal advances, and member balance overview." />
+  <title>Dashboard · TeamLedger</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/dashboard.css" />
+  <link rel="stylesheet" href="css/responsive.css" />
+</head>
+<body data-page="dashboard">
+  <div class="app-shell" id="app-shell" aria-busy="true">
+    <div id="sidebar-root"></div>
+    <div class="shell-main">
+      <div id="mode-banner-root"></div>
+      <header class="topbar" id="topbar-root"></header>
+      <main class="page-main">
+        <div id="page-gate" class="page-gate">
+          <div class="gate-card" role="status" aria-live="polite">
+            <span class="spinner spinner-lg" aria-hidden="true"></span>
+            <h1 class="gate-title">Loading your workspace…</h1>
+            <p class="gate-text">Checking your session and active membership.</p>
+          </div>
+        </div>
+        <div id="page-content" class="page-container" hidden>
+          <div class="page-head">
+            <div class="page-head-copy">
+              <p class="eyebrow">Team overview</p>
+              <h1 class="page-title">Dashboard</h1>
+              <p class="page-sub" id="dash-project-line">Loading live project position…</p>
+            </div>
+            <div class="page-actions" id="dash-actions"></div>
+          </div>
+
+          <div id="dash-notices" class="stack-sm" hidden></div>
+
+          <section class="kpi-grid" id="kpi-grid" aria-label="Financial summary"></section>
+
+          <div class="dash-grid">
+            <div class="dash-col">
+              <section class="card" aria-labelledby="balances-title">
+                <div class="card-header">
+                  <div>
+                    <h2 class="card-title" id="balances-title">Member balances</h2>
+                    <p class="card-sub">Approved project expenses split equally across 10 seats, net of verified payments, advances, and adjustments.</p>
+                  </div>
+                  <span class="pill-note" id="roster-pill">Loading roster…</span>
+                </div>
+                <div class="card-body card-body-flush" id="member-balances" aria-live="polite"></div>
+                <p class="table-foot-note" id="balances-foot"></p>
+              </section>
+
+              <section class="card" aria-labelledby="recent-title">
+                <div class="card-header">
+                  <div>
+                    <h2 class="card-title" id="recent-title">Recent transactions</h2>
+                    <p class="card-sub">Latest expense submissions, payment records, and ledger adjustments.</p>
+                  </div>
+                  <a class="btn-link" href="expenses.html">View all expenses</a>
+                </div>
+                <div class="card-body card-body-flush">
+                  <div class="activity-list" id="recent-activity" aria-live="polite"></div>
+                </div>
+              </section>
+            </div>
+
+            <div class="dash-col dash-col-side">
+              <section class="card" aria-labelledby="attention-title">
+                <div class="card-header">
+                  <div>
+                    <h2 class="card-title" id="attention-title">Approval notifications</h2>
+                    <p class="card-sub">Items that need a decision or follow-up.</p>
+                  </div>
+                </div>
+                <div class="card-body" id="attention-panel" aria-live="polite"></div>
+              </section>
+
+              <section class="card" id="member-position-card" aria-labelledby="position-title" hidden>
+                <div class="card-header">
+                  <div>
+                    <h2 class="card-title" id="position-title">My position</h2>
+                    <p class="card-sub">Your personal share, approved advances, and verified payments.</p>
+                  </div>
+                  <span id="position-status"></span>
+                </div>
+                <div class="my-position" id="position-panel"></div>
+              </section>
+
+              <section class="card" aria-labelledby="progress-title">
+                <div class="card-header">
+                  <div>
+                    <h2 class="card-title" id="progress-title">Collection progress</h2>
+                    <p class="card-sub">Verified member payments against total approved project expenses.</p>
+                  </div>
+                </div>
+                <div class="card-body" id="progress-panel" aria-live="polite"></div>
+              </section>
+
+              <section class="card" aria-labelledby="quick-title">
+                <div class="card-header">
+                  <div>
+                    <h2 class="card-title" id="quick-title">Quick actions</h2>
+                    <p class="card-sub">Shortcuts for your role.</p>
+                  </div>
+                </div>
+                <div class="quick-actions" id="quick-actions"></div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <noscript>
+    <p style="padding: 24px; text-align: center;">TeamLedger needs JavaScript enabled to load your workspace.</p>
+  </noscript>
+  <script type="module" src="js/dashboard.js"></script>
+</body>
+</html>

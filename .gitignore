@@ -1,0 +1,24 @@
+# Dependencies (only needed if you install local test tooling)
+node_modules/
+package-lock.json
+
+# Local tooling and secrets
+.firebase/
+*.log
+.env
+.env.*
+serviceAccount*.json
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+.emulator-data/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local test artifacts
+tests/e2e/artifacts/
+test-results/
+playwright-report/

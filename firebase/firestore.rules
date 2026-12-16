@@ -1,0 +1,445 @@
+rules_version = '2';
+
+// ===========================================================================
+// TeamLedger — Cloud Firestore Security Rules
+// ===========================================================================
+// Model (all checks are enforced by Firestore, not by the browser UI):
+//
+//  * Every read and write requires an ACTIVE account: users/{uid}.active == true.
+//  * Accounts are provisioned manually in the Firebase Console (or Admin SDK).
+//    No client can create or delete user documents, and role/email/active are
+//    immutable except through the narrow administrator member-management path.
+//  * Active members may submit PENDING expenses and payments in their own name.
+//  * Only active administrators review submissions, verify payments, append
+//    adjustments, manage members, rename the project, and read the audit log.
+//  * Submitted financial records are immutable. Review only transitions a
+//    pending expense (approved/rejected) or payment (verified/rejected) once.
+//    Corrections are appended to `adjustments`; review errors are reversed by
+//    appending a mirror-image reversal adjustment.
+//  * Audit logs are append-only and must match the actor and (where the target
+//    already exists) the pending record being acted on.
+//
+// Deploy with:  firebase deploy --only firestore:rules
+// ===========================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // -----------------------------------------------------------------------
+    // Shared helpers
+    // -----------------------------------------------------------------------
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function currentUserData() {
+      return get(userPath(request.auth.uid)).data;
+    }
+
+    // Active membership is required for every operation in the database.
+    function isActive() {
+      return request.auth != null
+        && exists(userPath(request.auth.uid))
+        && currentUserData().active == true
+        && currentUserData().role in ['admin', 'member'];
+    }
+
+    function isAdmin() {
+      return isActive() && currentUserData().role == 'admin';
+    }
+
+    function isMember() {
+      return isActive() && currentUserData().role == 'member';
+    }
+
+    function changedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    function isDateString(value) {
+      return value is string && value.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isDisplayName(value) {
+      return value is string && value.size() >= 2 && value.size() <= 80;
+    }
+
+    // -----------------------------------------------------------------------
+    // users/{userId}
+    // -----------------------------------------------------------------------
+    //  read   : any active user (needed for member names throughout the app)
+    //  create : never from a client (provision accounts in the Console)
+    //  delete : never
+    //  update : self → displayName + updatedAt only
+    //           admin → displayName, active, memberNumber, updatedAt on a
+    //                   MEMBER account other than themselves
+    //  Roles, e-mail addresses and account ownership can never be changed.
+    //  An administrator can never deactivate or demote their own account.
+    // -----------------------------------------------------------------------
+    match /users/{userId} {
+      allow read: if isActive();
+
+      allow create, delete: if false;
+
+      // Self-service profile edit. Only the display name may change.
+      allow update: if isActive()
+        && userId == request.auth.uid
+        && changedKeys().hasOnly(['displayName', 'updatedAt'])
+        && isDisplayName(request.resource.data.displayName)
+        && request.resource.data.updatedAt == request.time;
+
+      // Administrator member management (never on their own account, and
+      // never on another administrator account).
+      allow update: if isAdmin()
+        && userId != request.auth.uid
+        && resource.data.role == 'member'
+        && changedKeys().hasOnly(['displayName', 'active', 'memberNumber', 'updatedAt'])
+        && isDisplayName(request.resource.data.displayName)
+        && request.resource.data.active is bool
+        && request.resource.data.memberNumber is int
+        && request.resource.data.memberNumber >= 1
+        && request.resource.data.memberNumber <= 10
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    // -----------------------------------------------------------------------
+    // expenses/{expenseId}
+    // -----------------------------------------------------------------------
+    match /expenses/{expenseId} {
+
+      function requiredKeys() {
+        return ['createdBy', 'supplier', 'category', 'invoiceNumber', 'purchaseDate',
+                'currency', 'lineItems', 'subtotal', 'tax', 'discount', 'totalAmount',
+                'paymentSource', 'receiptPath', 'status', 'createdAt'];
+      }
+
+      function ocrKeyNames() {
+        return ['ocrText', 'ocrLanguage', 'ocrConfidence', 'ocrExtraction',
+                'ocrProcessedAt', 'userVerifiedAt'];
+      }
+
+      // OCR fields are optional, but when present the whole evidence block
+      // must be present: raw OCR text, extraction summary, language,
+      // confidence, and BOTH the OCR timestamp and the user's verification
+      // timestamp. OCR never sets the status — it is always 'pending'.
+      function hasValidOcrBlock() {
+        return !request.resource.data.keys().hasAny(ocrKeyNames())
+          || (
+            request.resource.data.keys().hasAll(ocrKeyNames())
+            && request.resource.data.ocrText is string
+            && request.resource.data.ocrText.size() <= 50000
+            && request.resource.data.ocrLanguage is string
+            && request.resource.data.ocrLanguage.size() > 0
+            && request.resource.data.ocrLanguage.size() <= 20
+            && request.resource.data.ocrConfidence is number
+            && request.resource.data.ocrConfidence >= 0
+            && request.resource.data.ocrConfidence <= 100
+            && request.resource.data.ocrExtraction is map
+            && request.resource.data.ocrProcessedAt == request.time
+            && request.resource.data.userVerifiedAt == request.time
+          );
+      }
+
+      allow read: if isActive();
+
+      // Only active MEMBERS create expenses. The record must be complete,
+      // arithmetically consistent (total = subtotal + tax − discount), PENDING,
+      // and owned by the signed-in member. Administrators cannot submit.
+      allow create: if isMember()
+        && request.resource.data.keys().hasAll(requiredKeys())
+        && request.resource.data.keys().hasOnly(requiredKeys().concat(ocrKeyNames()))
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.supplier is string
+        && request.resource.data.supplier.size() >= 2
+        && request.resource.data.supplier.size() <= 120
+        && request.resource.data.category in ['Electronics', 'Sensors', 'Components',
+              'Subscriptions', 'Software', 'Mechanical Parts', 'Transportation',
+              'Shipping', 'Other']
+        && request.resource.data.invoiceNumber is string
+        && request.resource.data.invoiceNumber.size() <= 80
+        && isDateString(request.resource.data.purchaseDate)
+        && request.resource.data.currency == 'EGP'
+        && request.resource.data.lineItems is list
+        && request.resource.data.lineItems.size() >= 1
+        && request.resource.data.lineItems.size() <= 100
+        && request.resource.data.subtotal is int
+        && request.resource.data.subtotal >= 0
+        && request.resource.data.tax is int
+        && request.resource.data.tax >= 0
+        && request.resource.data.discount is int
+        && request.resource.data.discount >= 0
+        && request.resource.data.totalAmount is int
+        && request.resource.data.totalAmount > 0
+        && request.resource.data.totalAmount ==
+             request.resource.data.subtotal + request.resource.data.tax - request.resource.data.discount
+        && request.resource.data.paymentSource in ['personal', 'shared']
+        && request.resource.data.receiptPath is string
+        && (request.resource.data.receiptPath == ''
+          || request.resource.data.receiptPath.matches(
+               '^receipts/' + request.auth.uid + '/' + expenseId + '/[A-Za-z0-9._-]+[.](jpg|jpeg|png|webp)$'))
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && hasValidOcrBlock();
+
+      // Administrators review a PENDING expense exactly once. Only the review
+      // metadata may change; all financial fields remain immutable.
+      allow update: if isAdmin()
+        && resource.data.status == 'pending'
+        && changedKeys().hasOnly(['status', 'reviewedBy', 'reviewedAt', 'updatedAt', 'reviewNote'])
+        && request.resource.data.keys().hasAll(['status', 'reviewedBy', 'reviewedAt', 'updatedAt', 'reviewNote'])
+        && request.resource.data.status in ['approved', 'rejected']
+        && request.resource.data.reviewedBy == request.auth.uid
+        && request.resource.data.reviewedAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.reviewNote is string
+        && request.resource.data.reviewNote.size() <= 500
+        && (request.resource.data.status == 'approved' || request.resource.data.reviewNote.size() >= 3);
+
+      allow delete: if false;
+    }
+
+    // -----------------------------------------------------------------------
+    // payments/{paymentId}
+    // -----------------------------------------------------------------------
+    // A payment records money a member handed to the project fund (cash,
+    // transfer, InstaPay, wallet…). Members create pending records for
+    // themselves only; only an administrator can verify or reject them.
+    match /payments/{paymentId} {
+
+      function requiredKeys() {
+        return ['memberId', 'amount', 'paymentMethod', 'paymentDate', 'proofPath',
+                'status', 'createdAt'];
+      }
+
+      allow read: if isActive();
+
+      allow create: if isMember()
+        && request.resource.data.keys().hasAll(requiredKeys())
+        && request.resource.data.keys().hasOnly(requiredKeys())
+        && request.resource.data.memberId == request.auth.uid
+        && request.resource.data.amount is int
+        && request.resource.data.amount > 0
+        && request.resource.data.paymentMethod in ['cash', 'bank_transfer', 'instapay', 'mobile_wallet', 'other']
+        && isDateString(request.resource.data.paymentDate)
+        && request.resource.data.proofPath is string
+        && (request.resource.data.proofPath == ''
+          || request.resource.data.proofPath.matches(
+               '^proofs/' + request.auth.uid + '/' + paymentId + '/[A-Za-z0-9._-]+[.](jpg|jpeg|png|webp)$'))
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if isAdmin()
+        && resource.data.status == 'pending'
+        && changedKeys().hasOnly(['status', 'reviewedBy', 'reviewedAt', 'updatedAt', 'reviewNote'])
+        && request.resource.data.keys().hasAll(['status', 'reviewedBy', 'reviewedAt', 'updatedAt', 'reviewNote'])
+        && request.resource.data.status in ['verified', 'rejected']
+        && request.resource.data.reviewedBy == request.auth.uid
+        && request.resource.data.reviewedAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.reviewNote is string
+        && request.resource.data.reviewNote.size() <= 500
+        && (request.resource.data.status == 'verified' || request.resource.data.reviewNote.size() >= 3);
+
+      allow delete: if false;
+    }
+
+    // -----------------------------------------------------------------------
+    // adjustments/{adjustmentId}
+    // -----------------------------------------------------------------------
+    // Append-only corrections posted by an administrator. Nothing here is
+    // ever updated or deleted: a mistake is fixed with a reversal record.
+    //
+    //  kind  | type allowed                                   | target/reversal
+    //  ------+------------------------------------------------+-----------------
+    //  manual| manual_credit only                             | none
+    //  corr. | personal_expense, shared_expense, payment      | must not reverse
+    //  rever.| same type/member/target/flags as the original, | must reference the
+    //        | opposite amount                                | original (non-reversal)
+    // -----------------------------------------------------------------------
+    match /adjustments/{adjustmentId} {
+
+      function typeMatchesFlags(type, projectTotal, memberCredit) {
+        return (type == 'personal_expense' && projectTotal == true && memberCredit == true)
+          || (type == 'shared_expense' && projectTotal == true && memberCredit == false)
+          || (type == 'payment' && projectTotal == false && memberCredit == true)
+          || (type == 'manual_credit' && projectTotal == false && memberCredit == true);
+      }
+
+      function reversalMirrorsOriginal() {
+        let original = get(/databases/$(database)/documents/adjustments/$(request.resource.data.reversesAdjustmentId)).data;
+        let incoming = request.resource.data;
+        return original.kind != 'reversal'
+          && incoming.memberId == original.memberId
+          && incoming.type == original.type
+          && incoming.amount == -original.amount
+          && incoming.targetId == original.targetId
+          && incoming.affectsProjectTotal == original.affectsProjectTotal
+          && incoming.affectsMemberCredit == original.affectsMemberCredit;
+      }
+
+      allow read: if isActive();
+
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasAll(['memberId', 'type', 'kind', 'amount',
+              'affectsProjectTotal', 'affectsMemberCredit', 'reason', 'targetId',
+              'reversesAdjustmentId', 'createdBy', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['memberId', 'type', 'kind', 'amount',
+              'affectsProjectTotal', 'affectsMemberCredit', 'reason', 'targetId',
+              'reversesAdjustmentId', 'createdBy', 'createdAt'])
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.memberId is string
+        && exists(userPath(request.resource.data.memberId))
+        && get(userPath(request.resource.data.memberId)).data.role == 'member'
+        && request.resource.data.type in ['personal_expense', 'shared_expense', 'payment', 'manual_credit']
+        && request.resource.data.affectsProjectTotal is bool
+        && request.resource.data.affectsMemberCredit is bool
+        && typeMatchesFlags(request.resource.data.type,
+              request.resource.data.affectsProjectTotal, request.resource.data.affectsMemberCredit)
+        && request.resource.data.kind in ['correction', 'reversal', 'manual']
+        && request.resource.data.amount is int
+        && request.resource.data.amount != 0
+        && request.resource.data.amount > -9000000000001
+        && request.resource.data.amount < 9000000000001
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() >= 5
+        && request.resource.data.reason.size() <= 500
+        && request.resource.data.targetId is string
+        && request.resource.data.targetId.size() <= 128
+        && request.resource.data.reversesAdjustmentId is string
+        && request.resource.data.reversesAdjustmentId.size() <= 128
+        && (
+          (request.resource.data.kind == 'manual'
+            && request.resource.data.type == 'manual_credit'
+            && request.resource.data.targetId == ''
+            && request.resource.data.reversesAdjustmentId == '')
+          || (request.resource.data.kind == 'correction'
+            && request.resource.data.type in ['personal_expense', 'shared_expense', 'payment']
+            && request.resource.data.reversesAdjustmentId == '')
+          || (request.resource.data.kind == 'reversal'
+            && request.resource.data.reversesAdjustmentId != ''
+            && exists(/databases/$(database)/documents/adjustments/$(request.resource.data.reversesAdjustmentId))
+            && reversalMirrorsOriginal())
+        );
+
+      allow update, delete: if false;
+    }
+
+    // -----------------------------------------------------------------------
+    // auditLogs/{logId}
+    // -----------------------------------------------------------------------
+    // Append-only. Administrators read; active members only create submission
+    // entries; administrators create review, adjustment, member and settings
+    // entries. actorId/actorRole must match the authenticated caller.
+    //
+    // Deterministic IDs written by the app:
+    //   expense_{expenseId}_submitted | payment_{paymentId}_submitted
+    //   expense_{expenseId}_approved  | expense_{expenseId}_rejected
+    //   payment_{paymentId}_verified  | payment_{paymentId}_rejected
+    //   adjustment_{adjustmentId}_created
+    // -----------------------------------------------------------------------
+    match /auditLogs/{logId} {
+
+      function auditKeys() {
+        return ['action', 'actorId', 'actorRole', 'actorName', 'targetId',
+                'targetLabel', 'summary', 'createdAt'];
+      }
+
+      function auditBaseValid() {
+        return isActive()
+          && request.resource.data.keys().hasAll(auditKeys())
+          && request.resource.data.keys().hasOnly(auditKeys())
+          && request.resource.data.actorId == request.auth.uid
+          && request.resource.data.actorName is string
+          && request.resource.data.actorName.size() >= 1
+          && request.resource.data.actorName.size() <= 80
+          && request.resource.data.targetId is string
+          && request.resource.data.targetId.size() >= 1
+          && request.resource.data.targetId.size() <= 128
+          && request.resource.data.targetLabel is string
+          && request.resource.data.targetLabel.size() <= 120
+          && request.resource.data.summary is string
+          && request.resource.data.summary.size() >= 1
+          && request.resource.data.summary.size() <= 700
+          && request.resource.data.createdAt == request.time;
+      }
+
+      // Members may only log their own expense/payment submissions, using the
+      // deterministic document IDs the app writes in the same batch.
+      function memberAuditValid() {
+        return isMember()
+          && request.resource.data.actorRole == 'member'
+          && (
+            (request.resource.data.action == 'expense.submitted'
+              && logId == 'expense_' + request.resource.data.targetId + '_submitted')
+            || (request.resource.data.action == 'payment.submitted'
+              && logId == 'payment_' + request.resource.data.targetId + '_submitted')
+          );
+      }
+
+      // Administrators log reviews of PENDING records, appended adjustments,
+      // member-record edits, and project renames.
+      function adminAuditValid() {
+        return isAdmin()
+          && request.resource.data.actorRole == 'admin'
+          && (
+            (request.resource.data.action == 'expense.approved'
+              && logId == 'expense_' + request.resource.data.targetId + '_approved'
+              && exists(/databases/$(database)/documents/expenses/$(request.resource.data.targetId))
+              && get(/databases/$(database)/documents/expenses/$(request.resource.data.targetId)).data.status == 'pending')
+            || (request.resource.data.action == 'expense.rejected'
+              && logId == 'expense_' + request.resource.data.targetId + '_rejected'
+              && exists(/databases/$(database)/documents/expenses/$(request.resource.data.targetId))
+              && get(/databases/$(database)/documents/expenses/$(request.resource.data.targetId)).data.status == 'pending')
+            || (request.resource.data.action == 'payment.verified'
+              && logId == 'payment_' + request.resource.data.targetId + '_verified'
+              && exists(/databases/$(database)/documents/payments/$(request.resource.data.targetId))
+              && get(/databases/$(database)/documents/payments/$(request.resource.data.targetId)).data.status == 'pending')
+            || (request.resource.data.action == 'payment.rejected'
+              && logId == 'payment_' + request.resource.data.targetId + '_rejected'
+              && exists(/databases/$(database)/documents/payments/$(request.resource.data.targetId))
+              && get(/databases/$(database)/documents/payments/$(request.resource.data.targetId)).data.status == 'pending')
+            || (request.resource.data.action == 'adjustment.created')
+            || (request.resource.data.action == 'member.updated'
+              && exists(userPath(request.resource.data.targetId)))
+            || (request.resource.data.action == 'settings.updated'
+              && request.resource.data.targetId == 'global')
+          );
+      }
+
+      allow read: if isAdmin();
+
+      allow create: if auditBaseValid() && (memberAuditValid() || adminAuditValid());
+
+      allow update, delete: if false;
+    }
+
+    // -----------------------------------------------------------------------
+    // projectSettings/{settingsId}
+    // -----------------------------------------------------------------------
+    // Only the single 'global' document is used. Every active user may read
+    // it; only an administrator may create or update it, and the fixed
+    // team size (10 seats) and currency (EGP) can never be changed.
+    // -----------------------------------------------------------------------
+    match /projectSettings/{settingsId} {
+      allow read: if isActive() && settingsId == 'global';
+
+      allow create, update: if isAdmin()
+        && settingsId == 'global'
+        && request.resource.data.keys().hasAll(['teamSize', 'currency', 'projectName', 'updatedAt', 'updatedBy'])
+        && request.resource.data.keys().hasOnly(['teamSize', 'currency', 'projectName', 'updatedAt', 'updatedBy'])
+        && request.resource.data.teamSize == 10
+        && request.resource.data.currency == 'EGP'
+        && request.resource.data.projectName is string
+        && request.resource.data.projectName.size() >= 2
+        && request.resource.data.projectName.size() <= 80
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedBy == request.auth.uid;
+
+      allow delete: if false;
+    }
+
+    // Everything not explicitly matched above is denied by default.
+  }
+}

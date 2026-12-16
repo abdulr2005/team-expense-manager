@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="description" content="TeamLedger expenses — submit project purchases with receipts and review the approval history." />
+  <title>Expenses · TeamLedger</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/dashboard.css" />
+  <link rel="stylesheet" href="css/responsive.css" />
+</head>
+<body data-page="expenses">
+  <div class="app-shell" id="app-shell" aria-busy="true">
+    <div id="sidebar-root"></div>
+    <div class="shell-main">
+      <div id="mode-banner-root"></div>
+      <header class="topbar" id="topbar-root"></header>
+      <main class="page-main">
+        <div id="page-gate" class="page-gate">
+          <div class="gate-card" role="status" aria-live="polite">
+            <span class="spinner spinner-lg" aria-hidden="true"></span>
+            <h1 class="gate-title">Loading your workspace…</h1>
+            <p class="gate-text">Checking your session and active membership.</p>
+          </div>
+        </div>
+
+        <div id="page-content" class="page-container" hidden>
+          <div class="page-head">
+            <div class="page-head-copy">
+              <p class="eyebrow">Ledger</p>
+              <h1 class="page-title">Expenses</h1>
+              <p class="page-sub">Submit project purchases for administrator approval. Only approved expenses affect member shares — personally paid purchases become your reimbursable advance, while shared-funds purchases do not.</p>
+            </div>
+            <div class="page-actions">
+              <a class="btn btn-secondary" href="approvals.html" id="expenses-admin-review" hidden>
+                <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.2c0 4.6 3.2 8.2 7.5 9.8 4.3-1.6 7.5-5.2 7.5-9.8V6L12 3Z"/><path d="m9 12 2 2 4-4"/></svg>
+                <span>Open approvals</span>
+              </a>
+              <a class="btn btn-secondary" href="invoice-scan.html" id="expenses-scan-link" hidden>
+                <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg>
+                <span>Scan invoice (OCR)</span>
+              </a>
+              <button type="button" class="btn btn-primary" id="open-expense-dialog" hidden>
+                <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                <span>New expense</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="expenses-notices" class="stack-sm" hidden></div>
+
+          <section class="summary-strip" id="expenses-summary" aria-label="Expense totals"></section>
+
+          <div class="toolbar-card" role="search">
+            <div class="filter-chips" id="expense-filter-chips" role="group" aria-label="Filter expenses by status"></div>
+            <div class="toolbar-right">
+              <label class="inline-check" id="expense-mine-wrap" hidden>
+                <input type="checkbox" id="expense-mine-only" />
+                <span>Only my submissions</span>
+              </label>
+              <div class="search-field">
+                <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <input type="search" id="expense-search" placeholder="Search supplier, invoice, member…" aria-label="Search expenses" autocomplete="off" />
+              </div>
+            </div>
+          </div>
+
+          <section class="card" aria-labelledby="expense-table-title">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" id="expense-table-title">Expense records</h2>
+                <p class="card-sub" id="expense-table-sub">Loading expenses…</p>
+              </div>
+            </div>
+            <div class="card-body card-body-flush" id="expenses-table-container" aria-live="polite"></div>
+            <p class="table-foot-note">Submitted records are immutable. A rejected expense cannot be edited — correct the issue and submit a new expense. Administrators record corrections and reversals as separate adjustment entries.</p>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- New expense dialog -->
+  <dialog class="modal modal-xl" id="expense-dialog" aria-labelledby="expense-dialog-title">
+    <form id="expense-form" novalidate>
+      <div class="modal-header">
+        <div>
+          <p class="eyebrow">New submission</p>
+          <h2 class="modal-title" id="expense-dialog-title">Submit an expense for approval</h2>
+          <p class="modal-subtitle">Enter exactly what is printed on the receipt. Every line item is checked with integer-piastre arithmetic before the expense is sent for review.</p>
+        </div>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="Close expense form">
+          <svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <div id="expense-form-error" class="form-alert form-alert-error" role="alert" tabindex="-1" hidden></div>
+
+        <section class="form-section">
+          <div class="form-section-head">
+            <div>
+              <h3 class="form-section-title"><span class="form-section-num">1</span>Invoice details</h3>
+              <p class="form-section-desc">Who the purchase was from and how it was funded.</p>
+            </div>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="exp-supplier">Supplier / store name <span class="req" aria-hidden="true">*</span></label>
+              <input id="exp-supplier" name="supplier" type="text" maxlength="120" autocomplete="off" placeholder="e.g. RAM Electronics" />
+              <p class="field-error" data-error-for="supplier" hidden></p>
+            </div>
+            <div class="field">
+              <label for="exp-category">Category <span class="req" aria-hidden="true">*</span></label>
+              <select id="exp-category" name="category">
+                <option value="">Choose a category…</option>
+                <option value="Electronics">Electronics</option>
+                <option value="Sensors">Sensors</option>
+                <option value="Components">Components</option>
+                <option value="Subscriptions">Subscriptions</option>
+                <option value="Software">Software</option>
+                <option value="Mechanical Parts">Mechanical Parts</option>
+                <option value="Transportation">Transportation</option>
+                <option value="Shipping">Shipping</option>
+                <option value="Other">Other</option>
+              </select>
+              <p class="field-error" data-error-for="category" hidden></p>
+            </div>
+            <div class="field">
+              <label for="exp-invoice">Invoice number <span class="optional">optional</span></label>
+              <input id="exp-invoice" name="invoiceNumber" type="text" maxlength="80" autocomplete="off" placeholder="As printed on the invoice" />
+            </div>
+            <div class="field">
+              <label for="exp-date">Purchase date <span class="req" aria-hidden="true">*</span></label>
+              <input id="exp-date" name="purchaseDate" type="date" />
+              <p class="field-error" data-error-for="purchaseDate" hidden></p>
+            </div>
+            <div class="field">
+              <label for="exp-source">Payment source <span class="req" aria-hidden="true">*</span></label>
+              <select id="exp-source" name="paymentSource">
+                <option value="personal">Personally Paid — I paid and should be reimbursed</option>
+                <option value="shared">Shared Project Funds — paid from the team pool</option>
+              </select>
+              <p class="field-hint">Shared-funded purchases are not personal contributions to your credit.</p>
+            </div>
+            <div class="field">
+              <label for="exp-currency">Currency</label>
+              <input id="exp-currency" name="currency" type="text" value="EGP" readonly />
+              <p class="field-hint">Amounts are stored as integer piastres (EGP 1.00 = 100 piastres).</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="form-section">
+          <div class="form-section-head">
+            <div>
+              <h3 class="form-section-title"><span class="form-section-num">2</span>Line items</h3>
+              <p class="form-section-desc">Quantity × unit price is calculated automatically for each line.</p>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="add-line-item">
+              <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              <span>Add item</span>
+            </button>
+          </div>
+          <div class="line-items">
+            <div class="line-items-head" aria-hidden="true">
+              <span>Description</span><span>Qty</span><span>Unit price (EGP)</span><span>Line total</span><span></span>
+            </div>
+            <div id="line-items-body"></div>
+          </div>
+          <div class="line-sum-hint">
+            <span>Line items sum: <strong id="line-sum-display">EGP 0.00</strong></span>
+            <button type="button" class="btn-link" id="apply-line-sum">Use this as subtotal</button>
+          </div>
+        </section>
+
+        <section class="form-section">
+          <div class="form-section-head">
+            <div>
+              <h3 class="form-section-title"><span class="form-section-num">3</span>Totals &amp; arithmetic check</h3>
+              <p class="form-section-desc">The check must pass before submission: each line, the subtotal, and the grand total.</p>
+            </div>
+          </div>
+          <div class="totals-panel">
+            <div class="field">
+              <label for="exp-subtotal">Subtotal (EGP) <span class="req" aria-hidden="true">*</span></label>
+              <div class="money-field"><span class="currency-prefix">EGP</span><input id="exp-subtotal" name="subtotal" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" /></div>
+            </div>
+            <div class="field">
+              <label for="exp-tax">Tax / VAT (EGP) <span class="req" aria-hidden="true">*</span></label>
+              <div class="money-field"><span class="currency-prefix">EGP</span><input id="exp-tax" name="tax" type="text" inputmode="decimal" autocomplete="off" value="0.00" /></div>
+            </div>
+            <div class="field">
+              <label for="exp-discount">Discount (EGP) <span class="req" aria-hidden="true">*</span></label>
+              <div class="money-field"><span class="currency-prefix">EGP</span><input id="exp-discount" name="discount" type="text" inputmode="decimal" autocomplete="off" value="0.00" /></div>
+            </div>
+            <div class="field">
+              <label for="exp-total">Grand total (EGP) <span class="req" aria-hidden="true">*</span></label>
+              <div class="money-field"><span class="currency-prefix">EGP</span><input id="exp-total" name="totalAmount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" /></div>
+            </div>
+          </div>
+          <div class="math-feedback" id="expense-math-feedback" aria-live="polite"></div>
+        </section>
+
+        <section class="form-section">
+          <div class="form-section-head">
+            <div>
+              <h3 class="form-section-title"><span class="form-section-num">4</span>Receipt image</h3>
+              <p class="form-section-desc">Optional on this form, but strongly recommended. For automatic extraction, use Invoice Scan.</p>
+            </div>
+          </div>
+          <div class="file-drop" id="expense-drop">
+            <input type="file" id="expense-receipt" name="receipt" accept="image/jpeg,image/png,image/webp" aria-label="Receipt image file" />
+            <span class="file-drop-icon" aria-hidden="true">
+              <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/></svg>
+            </span>
+            <div class="file-drop-copy">
+              <strong>Attach a receipt or invoice photo</strong>
+              <span>JPG, PNG, or WEBP · up to 10 MB · stored privately for you and administrators.</span>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="expense-receipt-browse">Choose image</button>
+          </div>
+          <div id="expense-receipt-preview" class="file-preview" hidden></div>
+          <div class="upload-progress" id="expense-upload-progress" hidden>
+            <span class="spinner" aria-hidden="true"></span>
+            <div class="meter"><div class="meter-fill" id="expense-upload-bar" style="width: 0%;"></div></div>
+            <span id="expense-upload-text">Uploading…</span>
+          </div>
+          <p class="helper-note">
+            <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="8" r=".7" fill="currentColor"/></svg>
+            <span>Receipts are private: only you and an administrator can open them. To extract invoice fields automatically and store OCR evidence with the expense, use <a href="invoice-scan.html">Invoice Scan</a>.</span>
+          </p>
+        </section>
+      </div>
+
+      <div class="modal-footer">
+        <p class="form-footer-note" style="margin-right: auto;">Records cannot be edited after submission.</p>
+        <button type="button" class="btn btn-ghost" data-close-dialog>Cancel</button>
+        <button type="submit" class="btn btn-primary" id="expense-submit">
+          <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+          <span>Submit for approval</span>
+        </button>
+      </div>
+    </form>
+  </dialog>
+
+  <noscript>
+    <p style="padding: 24px; text-align: center;">TeamLedger needs JavaScript enabled to load your workspace.</p>
+  </noscript>
+  <script type="module" src="js/expenses.js"></script>
+</body>
+</html>

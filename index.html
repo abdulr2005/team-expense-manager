@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="description" content="TeamLedger — a shared, rules-protected expense ledger for a 10-person team and one administrator. Track expenses, payments, reimbursements, invoice OCR, adjustments, and audit history." />
+  <title>TeamLedger · Team Expense Manager</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/responsive.css" />
+</head>
+<body data-page="landing" class="landing">
+  <div class="landing-container">
+    <!-- Top navigation -->
+    <header class="landing-nav">
+      <a class="landing-brand" href="index.html" aria-label="TeamLedger home">
+        <img src="assets/logo.svg" alt="" width="38" height="38" />
+        <span class="landing-brand-copy">
+          <span class="landing-brand-name">TeamLedger</span>
+          <span class="landing-brand-sub">Team Expense Manager</span>
+        </span>
+      </a>
+      <nav class="landing-nav-links" aria-label="Primary">
+        <a href="#features">Features</a>
+        <a href="#how-it-works">How it works</a>
+        <a href="#roles">Roles</a>
+        <a href="#setup">Setup</a>
+        <a class="btn btn-secondary btn-sm" href="login.html" data-nav-login>Sign in</a>
+      </nav>
+    </header>
+
+    <!-- Mode notice: filled in by auth.js (demo preview or config needed) -->
+    <div class="landing-mode-note" data-landing-mode-note role="status" hidden></div>
+
+    <!-- Hero -->
+    <section class="landing-hero" aria-labelledby="hero-title">
+      <div>
+        <span class="hero-badge"><span class="hero-badge-dot" aria-hidden="true"></span>10 team members · 1 administrator · exact piastre ledger</span>
+        <h1 class="hero-title" id="hero-title">Know exactly who paid, who owes, and <em>what the team spent</em>.</h1>
+        <p class="hero-copy">
+          TeamLedger is a static, Firebase-secured expense manager for a ten-person team. Members submit
+          expenses and payments — even scan receipts with on-device OCR — while the administrator reviews,
+          approves, verifies, and corrects the ledger with append-only adjustments.
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary btn-lg" href="login.html" data-cta="primary">
+            <span data-cta-label>Sign in to your workspace</span>
+            <svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16"/><path d="m14 6 6 6-6 6"/></svg>
+          </a>
+          <a class="btn btn-secondary btn-lg" href="#how-it-works">See how the ledger works</a>
+        </div>
+        <div class="hero-points">
+          <span class="hero-point">
+            <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+            No public sign-up
+          </span>
+          <span class="hero-point">
+            <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+            Integer piastre arithmetic
+          </span>
+          <span class="hero-point">
+            <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+            Rules-enforced review workflow
+          </span>
+        </div>
+      </div>
+
+      <!-- Ledger preview illustration (static sample figures mirror the demo data) -->
+      <div class="ledger-preview" role="img" aria-label="Sample TeamLedger dashboard preview showing total project expenses of EGP 7,222.50, 10 equal shares of EGP 722.25, and member balances.">
+        <div class="preview-top">
+          <span class="preview-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+          <span class="preview-title">TeamLedger · Dashboard preview</span>
+        </div>
+        <div class="preview-card-grid">
+          <div class="preview-stat is-primary">
+            <span>Total project expenses</span>
+            <strong>EGP 7,222.50</strong>
+          </div>
+          <div class="preview-stat">
+            <span>Required share · 10 seats</span>
+            <strong>EGP 722.25</strong>
+          </div>
+          <div class="preview-stat">
+            <span>Verified payments</span>
+            <strong>EGP 3,472.25</strong>
+          </div>
+          <div class="preview-stat">
+            <span>Approved personal advances</span>
+            <strong>EGP 4,327.50</strong>
+          </div>
+        </div>
+        <div class="preview-list">
+          <div class="preview-row">
+            <span class="preview-row-icon" aria-hidden="true">
+              <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5.2c0 4.6 3.2 8.2 7.5 9.8 4.3-1.6 7.5-5.2 7.5-9.8V6L12 3Z"/><path d="m9 12 2 2 4-4"/></svg>
+            </span>
+            <span class="preview-row-copy">
+              <strong>Mona · sensor kit</strong>
+              <span>Personally paid · waiting for approval</span>
+            </span>
+            <span class="preview-row-amount">EGP 1,250.00</span>
+          </div>
+          <div class="preview-row">
+            <span class="preview-row-icon" aria-hidden="true">
+              <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg>
+            </span>
+            <span class="preview-row-copy">
+              <strong>Karim · cash contribution</strong>
+              <span>Verified payment · counts toward credit</span>
+            </span>
+            <span class="preview-row-amount">EGP 600.00</span>
+          </div>
+          <div class="preview-row">
+            <span class="preview-row-icon" aria-hidden="true">
+              <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Z"/><path d="M14 3v6h6"/></svg>
+            </span>
+            <span class="preview-row-copy">
+              <strong>Invoice scan · verified by member</strong>
+              <span>OCR draft reviewed beside original image</span>
+            </span>
+            <span class="preview-row-amount">Pending</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features -->
+    <section class="landing-section" id="features" aria-labelledby="features-title">
+      <div class="landing-section-head">
+        <p class="eyebrow">What it does</p>
+        <h2 id="features-title">Everything a small team needs to keep a clean ledger</h2>
+        <p>Built with plain HTML, CSS and JavaScript modules on top of Firebase Auth, Firestore, Storage and Security Rules — no custom backend server to maintain.</p>
+      </div>
+      <div class="feature-grid">
+        <article class="feature-card">
+          <span class="feature-icon" aria-hidden="true">
+            <svg class="icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          </span>
+          <h3>Live dashboard</h3>
+          <p>Total project expenses, verified payments, approved personal advances, pending queues, outstanding amount and reimbursement credits — plus each member’s remaining balance, updated in real time.</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-icon" aria-hidden="true">
+            <svg class="icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>
+          </span>
+          <h3>Expenses with line items</h3>
+          <p>Members record supplier, category, invoice number, purchase date, line items (quantity × unit price), subtotal, tax, discount and grand total. Personal purchases are reimbursable; shared-fund purchases are not.</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-icon" aria-hidden="true">
+            <svg class="icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg>
+          </span>
+          <h3>On-device invoice OCR</h3>
+          <p>Capture or upload a receipt (English or Arabic + English) and Tesseract.js reads it right in the browser. Extracted values pre-fill a review form beside the original image, with uncertain fields flagged — nothing is guessed or auto-approved.</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-icon" aria-hidden="true">
+            <svg class="icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18"/><circle cx="16.5" cy="15" r="1"/></svg>
+          </span>
+          <h3>Payments &amp; verification</h3>
+          <p>Members record cash, bank transfers, InstaPay, mobile wallet or other contributions with optional proof images. Only verified payments count toward a member’s credit — the administrator checks each one.</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-icon" aria-hidden="true">
+            <svg class="icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/></svg>
+          </span>
+          <h3>Append-only corrections</h3>
+          <p>Submitted records are never edited in place. If something was wrong, the administrator posts a signed correction or a mirrored reversal as a new adjustment record, leaving a complete trail.</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-icon" aria-hidden="true">
+            <svg class="icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5.2c0 4.6 3.2 8.2 7.5 9.8 4.3-1.6 7.5-5.2 7.5-9.8V6L12 3Z"/><path d="m9 12 2 2 4-4"/></svg>
+          </span>
+          <h3>Security rules &amp; audit log</h3>
+          <p>Firestore and Storage Security Rules enforce roles, active membership, immutable reviews, owner-only uploads and private receipts. Every submission, review and adjustment is written to an append-only audit log.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- How it works -->
+    <section class="landing-section" id="how-it-works" aria-labelledby="how-title">
+      <div class="landing-section-head">
+        <p class="eyebrow">The ledger in four steps</p>
+        <h2 id="how-title">From receipt to settled balance</h2>
+        <p>Every piastre is tracked with integer arithmetic: amounts are stored as whole piastres, never floating-point pounds.</p>
+      </div>
+      <div class="steps-grid">
+        <article class="step-card">
+          <span class="step-number">1</span>
+          <h3>Submit an expense or payment</h3>
+          <p>A member records what they bought or paid, attaches the receipt or proof, and submits. The record starts as <strong>Pending</strong> and cannot be changed afterwards.</p>
+        </article>
+        <article class="step-card">
+          <span class="step-number">2</span>
+          <h3>Administrator reviews</h3>
+          <p>The administrator compares the submission with its private image and either approves or verifies it, or rejects it with a short written reason.</p>
+        </article>
+        <article class="step-card">
+          <span class="step-number">3</span>
+          <h3>Balances recalculate</h3>
+          <p>Approved expenses and verified payments count toward the ledger. Each member’s remaining balance is their equal share minus verified payments, approved personal advances and credit adjustments.</p>
+        </article>
+        <article class="step-card">
+          <span class="step-number">4</span>
+          <h3>Corrections are appended</h3>
+          <p>If a figure needs fixing later, a signed adjustment or exact reversal is posted instead of editing history. The audit log keeps the full story.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- Roles -->
+    <section class="landing-section" id="roles" aria-labelledby="roles-title">
+      <div class="landing-section-head">
+        <p class="eyebrow">Two roles, clearly separated</p>
+        <h2 id="roles-title">Built for ten member seats and one administrator</h2>
+        <p>Roles live in each user’s protected profile document and can only be changed by an administrator in the Firebase console — never from the app.</p>
+      </div>
+      <div class="role-grid">
+        <article class="role-card is-admin">
+          <div class="role-card-head">
+            <span class="role-icon" aria-hidden="true">
+              <svg class="icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5.2c0 4.6 3.2 8.2 7.5 9.8 4.3-1.6 7.5-5.2 7.5-9.8V6L12 3Z"/><path d="m9 12 2 2 4-4"/></svg>
+            </span>
+            <h3>Administrator</h3>
+          </div>
+          <p>Oversees the whole workspace and is the only role that can review or change ledger records.</p>
+          <ul class="role-list">
+            <li><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Approve or reject submitted expenses after checking the receipt.</span></li>
+            <li><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Verify or reject recorded payments and inspect proofs.</span></li>
+            <li><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Post corrections, reversals and manual credits; read the audit log.</span></li>
+            <li><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Rename the project, update member display names and seats, and deactivate members.</span></li>
+            <li><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Cannot submit expenses or payments, and cannot edit or delete financial records.</span></li>
+          </ul>
+        </article>
+        <article class="role-card">
+          <div class="role-card-head">
+            <span class="role-icon" aria-hidden="true">
+              <svg class="icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>
+            </span>
+            <h3>Team member</h3>
+          </div>
+          <p>Holds one of the ten equal-share seats and records their own expenses and payments.</p>
+          <ul class="role-list">
+            <li><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>See the dashboard, the team roster, and their own balance and history.</span></li>
+            <li><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Submit expenses — manually or by scanning an invoice with OCR — and attach private receipt images.</span></li>
+            <li><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Record payments with proof of transfer or handover.</span></li>
+            <li><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Cannot review, adjust, or change their own role, seat or status.</span></li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- Setup / tech -->
+    <section class="landing-section" id="setup" aria-labelledby="setup-title">
+      <div class="landing-section-head">
+        <p class="eyebrow">Transparent by design</p>
+        <h2 id="setup-title">A static site with Firebase as the only backend</h2>
+        <p>No custom servers, no build step, no npm packages shipped to the browser. Everything runs from static files on GitHub Pages.</p>
+      </div>
+      <div class="setup-card">
+        <div>
+          <h3>How the ledger formula works</h3>
+          <p>
+            The project total is split equally across the ten member seats in whole piastres; the first
+            <code>(total % 10)</code> seats carry one extra piastre so the shares always add back to the total exactly.
+          </p>
+          <p style="margin-top: 10px;">
+            <strong>Member credit</strong> = verified payments + approved personally paid purchases + credit adjustments.
+            <br />
+            <strong>Remaining balance</strong> = required share − credit. A positive balance is still owed by the member; a negative balance is a reimbursement due to them. Shared-fund purchases add to project expenses but never to a member’s personal credit.
+          </p>
+          <ol class="setup-steps">
+            <li><span><strong>Firebase console:</strong> create a project, enable Email/Password Auth, Firestore and Storage.</span></li>
+            <li><span>Provision the 11 accounts (one admin, ten members) and their <code>users/{uid}</code> profile documents with roles and seats 1–10.</span></li>
+            <li><span>Paste the web app config into <code>js/firebase-config.js</code> and deploy the rules in <code>firebase/</code>.</span></li>
+            <li><span>Publish the folder with GitHub Pages — no backend server is required.</span></li>
+          </ol>
+        </div>
+        <div>
+          <h3>What ships in this repository</h3>
+          <p>Every page is a plain HTML file sharing small ES modules; security is enforced by server-side rules rather than by hiding buttons.</p>
+          <pre class="setup-code" aria-label="Project structure"><code>index.html            login.html           dashboard.html
+expenses.html         payments.html        members.html
+invoice-scan.html     approvals.html       profile.html
+
+js/        auth, database, permissions, calculations,
+           dashboard, expenses, payments, members,
+           invoice-ocr, ocr-parser, admin, ui, demo-backend
+css/       style, dashboard, responsive
+firebase/  firestore.rules, storage.rules
+tests/     calculations.test.mjs, ocr-parser.test.mjs,
+           security-test-cases.md</code></pre>
+          <p style="margin-top: 14px;">
+            Without Firebase credentials the site opens in a clearly labelled <strong>local demo mode</strong> so the
+            full workflow can be explored with sample data stored only in your browser.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <footer class="landing-footer">
+      <span>© <span data-current-year>2026</span> TeamLedger · Team Expense Manager</span>
+      <nav aria-label="Footer">
+        <a href="#features">Features</a>
+        &nbsp;·&nbsp;
+        <a href="#roles">Roles</a>
+        &nbsp;·&nbsp;
+        <a href="#setup">Setup</a>
+        &nbsp;·&nbsp;
+        <a href="login.html">Sign in</a>
+      </nav>
+    </footer>
+  </div>
+
+  <noscript>
+    <p style="padding: 24px; text-align: center;">TeamLedger needs JavaScript enabled to check your session.</p>
+  </noscript>
+  <script type="module" src="js/auth.js"></script>
+</body>
+</html>

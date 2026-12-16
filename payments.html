@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="description" content="TeamLedger payments — record cash or transfer payments toward your equal project share and track verification." />
+  <title>Payments · TeamLedger</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/dashboard.css" />
+  <link rel="stylesheet" href="css/responsive.css" />
+</head>
+<body data-page="payments">
+  <div class="app-shell" id="app-shell" aria-busy="true">
+    <div id="sidebar-root"></div>
+    <div class="shell-main">
+      <div id="mode-banner-root"></div>
+      <header class="topbar" id="topbar-root"></header>
+      <main class="page-main">
+        <div id="page-gate" class="page-gate">
+          <div class="gate-card" role="status" aria-live="polite">
+            <span class="spinner spinner-lg" aria-hidden="true"></span>
+            <h1 class="gate-title">Loading your workspace…</h1>
+            <p class="gate-text">Checking your session and active membership.</p>
+          </div>
+        </div>
+
+        <div id="page-content" class="page-container" hidden>
+          <div class="page-head">
+            <div class="page-head-copy">
+              <p class="eyebrow">Ledger</p>
+              <h1 class="page-title">Payments</h1>
+              <p class="page-sub">Record cash or transfer payments toward your equal share. Only payments verified by an administrator reduce your remaining balance — pending and rejected payments never count.</p>
+            </div>
+            <div class="page-actions">
+              <a class="btn btn-primary" href="approvals.html?tab=payments" id="payments-admin-review" hidden>
+                <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.2c0 4.6 3.2 8.2 7.5 9.8 4.3-1.6 7.5-5.2 7.5-9.8V6L12 3Z"/><path d="m9 12 2 2 4-4"/></svg>
+                <span>Verify in approvals</span>
+              </a>
+              <button type="button" class="btn btn-primary" id="open-payment-dialog" hidden>
+                <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                <span>Record payment</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="payments-notices" class="stack-sm" hidden></div>
+
+          <section class="summary-strip" id="payments-summary" aria-label="Payment totals"></section>
+
+          <div class="toolbar-card" role="search">
+            <div class="filter-chips" id="payment-filter-chips" role="group" aria-label="Filter payments by status"></div>
+            <div class="toolbar-right">
+              <label class="inline-check" id="payment-mine-wrap" hidden>
+                <input type="checkbox" id="payment-mine-only" checked />
+                <span>Only my payments</span>
+              </label>
+              <div class="search-field">
+                <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <input type="search" id="payment-search" placeholder="Search member, method, date…" aria-label="Search payments" autocomplete="off" />
+              </div>
+            </div>
+          </div>
+
+          <section class="card" aria-labelledby="payment-table-title">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" id="payment-table-title">Payment records</h2>
+                <p class="card-sub" id="payment-table-sub">Loading payments…</p>
+              </div>
+            </div>
+            <div class="card-body card-body-flush" id="payments-table-container" aria-live="polite"></div>
+            <p class="table-foot-note">Member credit = verified payments + approved personally paid purchases + credit adjustments. Submitted payment records are immutable — if a payment was rejected, submit a new record with clearer proof.</p>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Record payment dialog -->
+  <dialog class="modal" id="payment-dialog" aria-labelledby="payment-dialog-title">
+    <form id="payment-form" novalidate>
+      <div class="modal-header">
+        <div>
+          <p class="eyebrow">New payment</p>
+          <h2 class="modal-title" id="payment-dialog-title">Record a payment</h2>
+          <p class="modal-subtitle" id="payment-dialog-subtitle">Payments are added to your credit only after an administrator verifies the amount and proof.</p>
+        </div>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="Close payment form">
+          <svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <div id="payment-form-error" class="form-alert form-alert-error" role="alert" tabindex="-1" hidden></div>
+        <div id="payment-context" class="helper-note" style="margin-bottom: 16px;"></div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="pay-amount">Amount paid (EGP) <span class="req" aria-hidden="true">*</span></label>
+            <div class="money-field">
+              <span class="currency-prefix">EGP</span>
+              <input id="pay-amount" name="amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" />
+            </div>
+            <p class="field-hint">Use up to 2 decimals — stored as integer piastres.</p>
+            <p class="field-error" data-error-for="amount" hidden></p>
+          </div>
+          <div class="field">
+            <label for="pay-method">Payment method <span class="req" aria-hidden="true">*</span></label>
+            <select id="pay-method" name="paymentMethod">
+              <option value="cash">Cash</option>
+              <option value="bank_transfer">Bank Transfer</option>
+              <option value="instapay">InstaPay</option>
+              <option value="mobile_wallet">Mobile Wallet</option>
+              <option value="other">Other</option>
+            </select>
+            <p class="field-error" data-error-for="paymentMethod" hidden></p>
+          </div>
+          <div class="field span-2">
+            <label for="pay-date">Payment date <span class="req" aria-hidden="true">*</span></label>
+            <input id="pay-date" name="paymentDate" type="date" />
+            <p class="field-hint">The date the money changed hands. Future dates are not allowed.</p>
+            <p class="field-error" data-error-for="paymentDate" hidden></p>
+          </div>
+        </div>
+
+        <div class="form-section" style="margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line);">
+          <div class="form-section-head">
+            <div>
+              <h3 class="form-section-title"><span class="form-section-num">2</span>Payment proof</h3>
+              <p class="form-section-desc">Optional, but strongly recommended for transfers and wallets. Cash payments can be verified in person.</p>
+            </div>
+          </div>
+          <div class="file-drop" id="payment-drop">
+            <input type="file" id="payment-proof" name="proof" accept="image/jpeg,image/png,image/webp" aria-label="Payment proof image" />
+            <span class="file-drop-icon" aria-hidden="true">
+              <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9.5v5M18 9.5v5"/></svg>
+            </span>
+            <div class="file-drop-copy">
+              <strong>Attach a transfer screenshot or receipt</strong>
+              <span>JPG, PNG, or WEBP · up to 10 MB · visible only to you and administrators.</span>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="payment-proof-browse">Choose image</button>
+          </div>
+          <div id="payment-proof-preview" class="file-preview" hidden></div>
+          <div class="upload-progress" id="payment-upload-progress" hidden>
+            <span class="spinner" aria-hidden="true"></span>
+            <div class="meter"><div class="meter-fill" id="payment-upload-bar" style="width: 0%;"></div></div>
+            <span id="payment-upload-text">Uploading…</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <p class="form-footer-note" style="margin-right: auto;">Records cannot be edited after submission.</p>
+        <button type="button" class="btn btn-ghost" data-close-dialog>Cancel</button>
+        <button type="submit" class="btn btn-primary" id="payment-submit">
+          <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+          <span>Submit payment</span>
+        </button>
+      </div>
+    </form>
+  </dialog>
+
+  <noscript>
+    <p style="padding: 24px; text-align: center;">TeamLedger needs JavaScript enabled to load your workspace.</p>
+  </noscript>
+  <script type="module" src="js/payments.js"></script>
+</body>
+</html>
