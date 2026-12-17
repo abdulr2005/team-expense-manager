@@ -486,7 +486,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     /**
-     * Recompute the exact amount due for the selected seat and mirror it into
+     * Recompute the exact amount due for the signed-in user's own seat and mirror it into
      * the form: the amount is populated read-only, submission is disabled when
      * nothing is outstanding, and the helper text explains why.
      */
