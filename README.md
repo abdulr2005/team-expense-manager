@@ -90,9 +90,9 @@ All amounts are **integer piastres** (1 EGP = 100 piastres). No floating-point m
 ### Reconciliation Invariants
 
 - `Total Project Expenses = Σ Approved Expenses + Project-level Adjustments`
-- `Total Personal Advances = Σ Approved Personal Expenses + Credit Adjustments`
-- `Σ Member Credits = Total Verified Payments + Total Personal Advances`
-- `Σ Remaining Balances = Total Project Expenses − Total Verified Payments − Total Personal Advances`
+- `Admin Reimbursement Due = Σ Approved Personal Expenses created by the administrator`
+- `Member Credits = Verified Payments + Approved Personal Expenses created by that member + Member Credit Adjustments`
+- `Σ Remaining Member Balances = Total Project Expenses − Σ Member Credits`
 
 All verified in `js/calculations.js` → `calculateFinancials()` returning `{ reconciliationOk, unassignedShare, rosterComplete, activeMemberCount, memberSeatCount }`.
 
@@ -105,10 +105,10 @@ All verified in `js/calculations.js` → `calculateFinancials()` returning `{ re
 | Collection | Create | Read | Update | Delete |
 |------------|--------|------|--------|--------|
 | `users/{uid}` | ❌ (provisioned in Console) | ✅ Active users | ✅ Self: `displayName`; Admin: `displayName, active, memberNumber` on members | ❌ |
-| `expenses/{id}` | ✅ Member: pending, own `createdBy`, valid math | ✅ Active users | ✅ Admin: single pending→approved/rejected + review fields | ❌ |
-| `payments/{id}` | ✅ Member: pending, own `memberId`, positive int | ✅ Active users | ✅ Admin: single pending→verified/rejected + review fields | ❌ |
+| `expenses/{id}` | ✅ Active member/admin: pending, own `createdBy`, valid math | ✅ Active users | ✅ Admin: single pending→approved/rejected + review fields | ❌ |
+| `payments/{id}` | ✅ Member: own seat; Admin: active member seat with `recordedBy` audit | ✅ Active users | ✅ Admin: single pending→verified/rejected + review fields | ❌ |
 | `adjustments/{id}` | ✅ Admin only (manual/correction/reversal) | ✅ Active users | ❌ | ❌ |
-| `auditLogs/{id}` | ✅ Member: own submissions (deterministic ID); Admin: reviews, adjustments, member updates, settings (deterministic IDs) | ✅ Admin only | ❌ | ❌ |
+| `auditLogs/{id}` | ✅ Member submissions; Admin submissions, payment entry, reviews, adjustments, member updates, settings (deterministic IDs) | ✅ Admin only | ❌ | ❌ |
 | `projectSettings/global` | ❌ | ✅ Active users (global only) | ✅ Admin only (fixed schema) | ❌ |
 
 **Key helpers**: `isActive()` → `exists(/databases/.../users/$(uid)) && get(...).data.active == true`; `isAdmin()` → `isActive() && get(...).data.role == 'admin'`.
@@ -117,8 +117,8 @@ All verified in `js/calculations.js` → `calculateFinancials()` returning `{ re
 
 | Path | Read | Create | Update/Delete |
 |------|------|--------|---------------|
-| `receipts/{ownerId}/{expenseId}/{fileName}` | Owner or Admin (if `users/{ownerId}.active`) | Owner only, `resource == null` (no overwrite), `image/jpeg|png|webp`, ≤10 MB | ❌ |
-| `proofs/{ownerId}/{paymentId}/{fileName}` | Owner or Admin (if `users/{ownerId}.active`) | Owner only, `resource == null`, `image/jpeg|png|webp`, ≤10 MB | ❌ |
+| `receipts/{ownerId}/{expenseId}/{fileName}` | Owner or Admin (if `users/{ownerId}.active`) | Active owner, `resource == null` (no overwrite), `image/jpeg|png|webp`, ≤10 MB | ❌ |
+| `proofs/{ownerId}/{paymentId}/{fileName}` | Owner or Admin (if `users/{ownerId}.active`) | Member self-upload or Admin for an active member seat, `resource == null`, `image/jpeg|png|webp`, ≤10 MB | ❌ |
 | Other paths | ❌ | ❌ | ❌ |
 
 ---
