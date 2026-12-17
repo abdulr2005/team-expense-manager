@@ -10,7 +10,7 @@ import {
   subscribeExpenses,
   subscribeUsers,
   validateAttachmentFile,
-} from './database.js';
+} from './database.js?v=6785a5d8030bb3c48c116826f4785a0149e9b028';
 import {
   EXPENSE_CATEGORIES,
   PAYMENT_SOURCES,
