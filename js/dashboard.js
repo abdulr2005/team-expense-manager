@@ -131,6 +131,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (profile.role === 'admin') {
       const queue = (f?.pendingExpenses || 0) + (f?.pendingPayments || 0);
       dashActions.innerHTML = `
+        <a class="btn btn-secondary" href="expenses.html?action=new">${icon('receipt', 16)}<span>Add expense</span></a>
+        <a class="btn btn-secondary" href="payments.html?action=new">${icon('wallet', 16)}<span>Record payment</span></a>
+        <a class="btn btn-secondary" href="invoice-scan.html">${icon('scan', 16)}<span>Scan invoice</span></a>
         <a class="btn btn-secondary" href="members.html">${icon('users', 16)}<span>Manage members</span></a>
         <a class="btn btn-primary" href="approvals.html">${icon('shield', 16)}<span>Open approvals${queue ? ` (${queue})` : ''}</span></a>
       `;
@@ -147,17 +150,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     const items = [];
     if (f.memberRows.length !== 10) {
       items.push(
-        `<strong>Roster incomplete.</strong> ${plural(f.memberRows.length, 'member record')} found for 10 seats — required shares are still split across 10 seats, so ${escapeHtml(formatPiastres(f.unassignedShare))} is currently unassigned. Provision accounts in the Firebase Console.`
+`<strong>Roster incomplete.</strong> ${plural(f.memberRows.length, 'seat holder')} found for 10 seats — required shares are still split across 10 seats, so ${escapeHtml(formatPiastres(f.unassignedShare))} is currently unassigned. The administrator may occupy one seat; add the remaining member accounts in the Firebase Console.`
       );
     }
     if (f.activeMemberCount !== 10) {
       items.push(
-        `<strong>${f.activeMemberCount} of 10 members are active.</strong> Inactive accounts keep their seat and balance, but cannot submit new expenses or payments. <a href="members.html" style="font-weight:700; text-decoration:underline;">Review members</a>`
+        `<strong>${f.activeMemberCount} of 10 seat holders are active.</strong> Inactive accounts keep their seat and balance, but cannot submit new expenses or payments. <a href="members.html" style="font-weight:700; text-decoration:underline;">Review members</a>`
       );
     }
     if (!f.reconciliationOk) {
       items.push(
-        `<strong>Reconciliation warning.</strong> Member credits and balances do not reconcile with the ledger. Please review records before relying on these figures.`
+        `<strong>Reconciliation warning.</strong> Seat credits and balances do not reconcile with the ledger. Please review records before relying on these figures.`
       );
     }
     if (items.length === 0) {
@@ -208,14 +211,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         label: 'Total Personal Advances',
         value: formatPiastres(f.totalPersonalAdvances),
         meta: 'Approved personally paid purchases',
-      },
-      {
-        tone: 'kpi-amber',
-        icon: 'wallet',
-        tag: 'Owed to administrator',
-        label: 'Admin Reimbursement Due',
-        value: formatPiastres(f.adminPersonalAdvances),
-        meta: 'Approved personally paid purchases recorded by the admin',
       },
       {
         tone: 'kpi-amber',
@@ -337,7 +332,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       balancesFoot.innerHTML = `
         <strong>Outstanding from members:</strong> ${escapeHtml(formatPiastres(f.outstandingAmount))}
         &nbsp;·&nbsp; <strong>Reimbursements due to members:</strong> ${escapeHtml(formatPiastres(f.reimbursementCredits))}
-        &nbsp;·&nbsp; <strong>Reimbursement due to admin:</strong> ${escapeHtml(formatPiastres(f.adminPersonalAdvances))}
         &nbsp;·&nbsp; <strong>Net ledger balance:</strong> ${escapeHtml(formatPiastres(f.netBalance))}
         <br />
         Payments = verified cash/transfer payments · Advances = approved personally paid purchases · Remaining = required share − payments − advances − credit adjustments.
@@ -456,7 +450,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             <span class="notice-icon">${icon('users', 17)}</span>
             <span class="notice-copy">
               <span class="notice-title">Roster needs attention</span>
-              <span class="notice-text">${f.activeMemberCount} active members across ${f.memberRows.length} member seats. Ten active members plus one administrator is the expected setup.</span>
+              <span class="notice-text">${f.activeMemberCount} active seat holders across ${f.memberRows.length} seats. The administrator can occupy one of the ten seats.</span>
             </span>
           </a>
         `);
@@ -562,12 +556,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function renderPosition(f) {
     if (!positionCard || !positionPanel) return;
-    if (profile.role !== 'member') {
-      positionCard.hidden = true;
-      return;
-    }
-    positionCard.hidden = false;
+    // Administrators can also hold one of the ten financial seats.
     const row = f.memberRows.find((item) => item.memberId === profile.uid);
+    positionCard.hidden = false;
     if (!row) {
       if (positionStatus) positionStatus.innerHTML = '';
       positionPanel.style.gridTemplateColumns = '1fr';
@@ -619,7 +610,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         <div class="meter-row"><span>Verified payments received</span><strong>${escapeHtml(formatPiastres(f.totalVerifiedPayments))}</strong></div>
         <div class="meter-row"><span>Outstanding from members</span><strong>${escapeHtml(formatPiastres(f.outstandingAmount))}</strong></div>
         <div class="meter-row"><span>Reimbursements due to members</span><strong>${escapeHtml(formatPiastres(f.reimbursementCredits))}</strong></div>
-        <div class="meter-row"><span>Reimbursement due to administrator</span><strong>${escapeHtml(formatPiastres(f.adminPersonalAdvances))}</strong></div>
         <div class="meter-row"><span>Net ledger balance</span><strong>${escapeHtml(formatPiastres(f.netBalance))}</strong></div>
       </div>
       ${f.projectAdjustments !== 0 ? `<p class="helper-note" style="margin-top: 13px;">${icon('info', 15)}<span>Total project expenses include ${escapeHtml(formatSigned(f.projectAdjustments))} of posted project-total adjustments.</span></p>` : ''}
@@ -631,6 +621,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     const actions =
       profile.role === 'admin'
         ? [
+            { href: 'expenses.html?action=new', icon: 'receipt', label: 'Add expense' },
+            { href: 'invoice-scan.html', icon: 'scan', label: 'Scan invoice' },
+            { href: 'payments.html?action=new', icon: 'wallet', label: 'Record payment' },
             { href: 'approvals.html', icon: 'shield', label: 'Review approvals' },
             { href: 'approvals.html?tab=adjustments', icon: 'refreshCircle', label: 'Post adjustment' },
             { href: 'members.html', icon: 'users', label: 'Manage members' },
