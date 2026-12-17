@@ -12,8 +12,8 @@ import {
   subscribeExpenses,
   subscribePayments,
   subscribeUsers,
-} from './database.js';
-import { calculateFinancials, formatPiastres } from './calculations.js';
+} from './database.js?v=share20261217';
+import { calculateFinancials, formatPiastres } from './calculations.js?v=share20261217';
 import { roleLabel } from './permissions.js';
 import {
   avatarHtml,
@@ -112,15 +112,15 @@ document.addEventListener('DOMContentLoaded', async () => {
           seat,
           active: user.active !== false,
           updatedAt: user.updatedAt || null,
-          row: role === 'member' ? rowsByUid.get(user.uid) || null : null,
+          hasSeat: ['admin', 'member'].includes(role) && Number.isInteger(seat) && seat >= 1 && seat <= 10,
+          row: rowsByUid.get(user.uid) || null,
         };
       })
       .sort((a, b) => {
-        // Administrators first, then members by seat, then alphabetical.
+        // All assigned seats are ordered together, regardless of account role.
+        if (a.hasSeat !== b.hasSeat) return a.hasSeat ? -1 : 1;
+        if (a.hasSeat && b.hasSeat && a.seat !== b.seat) return a.seat - b.seat;
         if (a.role !== b.role) return a.role === 'admin' ? -1 : 1;
-        if (a.role === 'member' && a.seat !== b.seat) {
-          return (a.seat ?? 999) - (b.seat ?? 999);
-        }
         return a.displayName.localeCompare(b.displayName, 'en');
       });
 
@@ -129,15 +129,15 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function renderSummary(financials, roster) {
     if (!summaryRoot) return;
-    const members = roster.filter((entry) => entry.role === 'member');
-    const activeMembers = members.filter((entry) => entry.active).length;
+    const seatHolders = roster.filter((entry) => entry.hasSeat);
+    const activeMembers = seatHolders.filter((entry) => entry.active).length;
     const inactiveAccounts = roster.filter((entry) => !entry.active).length;
     const activeAdmins = roster.filter((entry) => entry.role === 'admin' && entry.active).length;
     const tiles = [
       {
         tone: 'tile-green',
         icon: 'userCheck',
-        label: 'Active member seats',
+        label: 'Active financial seats',
         value: `${activeMembers} of 10`,
       },
       {
@@ -177,22 +177,22 @@ document.addEventListener('DOMContentLoaded', async () => {
   function renderNotices(financials, roster) {
     if (!noticesRoot) return;
     const items = [];
-    const members = roster.filter((entry) => entry.role === 'member');
-    const activeMembers = members.filter((entry) => entry.active).length;
+    const seatHolders = roster.filter((entry) => entry.hasSeat);
+    const activeMembers = seatHolders.filter((entry) => entry.active).length;
 
-    if (members.length !== 10) {
+    if (seatHolders.length !== 10) {
       items.push(
-        `<strong>Roster incomplete — ${members.length} of 10 member seats filled.</strong> Required shares are always split across 10 seats, so ${escapeHtml(formatPiastres(financials.unassignedShare))} of the project share is currently unassigned. Create the missing accounts in the Firebase Console (Authentication → Users) and add a matching <code>users/{uid}</code> document with role <code>member</code> and a unique <code>memberNumber</code> from 1 to 10.`
+        `<strong>Roster incomplete — ${seatHolders.length} of 10 seats assigned.</strong> Required shares are split across 10 seats, so ${escapeHtml(formatPiastres(financials.unassignedShare))} is currently unassigned. The administrator can occupy one seat; create the remaining member accounts with unique seat numbers.`
       );
     }
-    if (members.length === 10 && activeMembers !== 10) {
+    if (seatHolders.length === 10 && activeMembers !== 10) {
       items.push(
         `<strong>${10 - activeMembers} member seat${10 - activeMembers === 1 ? ' is' : 's are'} inactive.</strong> Inactive accounts cannot sign in or submit expenses and payments, but their seat and balance remain reserved in the ledger.`
       );
     }
     if (!financials.reconciliationOk) {
       items.push(
-        `<strong>Reconciliation warning.</strong> Member credits and remaining balances do not reconcile with the ledger. Review the records before relying on these figures.`
+        `<strong>Reconciliation warning.</strong> Seat-holder credits and remaining balances do not reconcile with the ledger. Review the records before relying on these figures.`
       );
     }
     if (items.length === 0) {
@@ -221,7 +221,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const haystack = [
           entry.displayName,
           entry.email,
-          entry.role === 'member' && entry.seat ? `member ${entry.seat} seat ${entry.seat}` : 'administrator admin',
+          entry.hasSeat ? `member seat ${entry.seat}` : entry.role === 'admin' ? 'administrator admin' : 'team member',
           roleLabel(entry.role),
           entry.active ? 'active' : 'inactive',
         ]
@@ -277,18 +277,15 @@ document.addEventListener('DOMContentLoaded', async () => {
       .map((entry) => {
         const isSelf = entry.uid === profile.uid;
         const row = entry.row;
-        const seatCell =
-          entry.role === 'member'
-            ? entry.seat
-              ? `#${entry.seat}`
-              : '<span class="badge badge-amber">Unassigned</span>'
-            : '<span class="muted">—</span>';
+        const seatCell = entry.hasSeat
+          ? `#${entry.seat}`
+          : '<span class="badge badge-amber">Unassigned</span>';
         const roleBadge =
           entry.role === 'admin'
             ? '<span class="badge badge-violet no-dot">Administrator</span>'
             : '<span class="badge badge-teal no-dot">Member</span>';
         const financialCells =
-          entry.role === 'member' && row
+          Boolean(row)
             ? `
               <td class="num">${escapeHtml(formatPiastres(row.payments))}</td>
               <td class="num">${escapeHtml(formatPiastres(row.advances))}</td>
@@ -301,7 +298,7 @@ document.addEventListener('DOMContentLoaded', async () => {
               <td class="num muted">—</td>
               <td class="num muted">—</td>
               <td class="num muted">—</td>
-              <td class="muted small">No member share</td>
+              <td class="muted small">No financial seat</td>
             `;
         const editButton = isAdmin
           ? `<button type="button" class="btn btn-sm btn-secondary" data-edit-member="${escapeHtml(entry.uid)}">${icon('edit', 15)}<span>Edit</span></button>`
@@ -365,7 +362,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const footNote = document.getElementById('members-foot-note');
     if (footNote) {
       footNote.innerHTML = isAdmin
-        ? `Administrators can edit display names, reassign seats, and deactivate accounts. <strong>Roles, emails, and passwords are immutable here</strong> — manage them in the Firebase Console. ` +
+        ? `Administrators retain their elevated permissions and may also occupy one of the ten financial seats. They can edit member seat assignments. <strong>Roles, emails, and passwords are immutable here</strong> — manage credentials in the Firebase Console. ` +
           `Remaining balance = required share − verified payments − approved advances − credit adjustments.`
         : `<strong>View only.</strong> Only an administrator can edit member records. Remaining balance = required share − verified payments − approved advances − credit adjustments.`;
     }
@@ -460,7 +457,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         ${avatarHtml(name || current.displayName, current.uid, 'lg')}
         <div class="member-dialog-identity-copy">
           <strong>${escapeHtml(name || current.displayName)}</strong>
-          <span>${escapeHtml(roleLabel(current.role))}${current.role === 'member' && current.seat ? ` · Seat #${current.seat}` : ''}${current.uid === profile.uid ? ' · This is you' : ''}</span>
+          <span>${escapeHtml(roleLabel(current.role))}${current.seat >= 1 && current.seat <= 10 ? ` · Seat #${current.seat}` : ''}${current.uid === profile.uid ? ' · This is you' : ''}</span>
         </div>
       `;
     }
@@ -470,22 +467,23 @@ document.addEventListener('DOMContentLoaded', async () => {
       clearErrors();
       const isSelf = entry.uid === profile.uid;
       const isMemberRole = entry.role === 'member';
+      const canEditSeat = isMemberRole || (isSelf && entry.role === 'admin');
 
       if (subtitle) {
         subtitle.textContent = isSelf
-          ? 'You are editing your own administrator account. Only the display name can be changed here.'
+          ? 'You are editing your administrator account. You can update your display name and assign your own seat, while keeping administrator permissions.'
           : isMemberRole
             ? 'Update this member’s display name, seat assignment, or active status.'
-            : 'Update this administrator’s display name or active status.';
+            : 'Update this administrator’s display name or active status. Their assigned seat remains part of the ten-person split.';
       }
       nameInput.value = entry.displayName;
       emailInput.value = entry.email || '—';
       renderIdentity(entry.displayName);
 
-      if (isMemberRole) {
+      if (canEditSeat) {
         seatField.hidden = false;
         seatInput.disabled = false;
-        seatInput.value = entry.seat ?? '';
+        seatInput.value = entry.seat >= 1 && entry.seat <= 10 ? entry.seat : '';
       } else {
         seatField.hidden = true;
         seatInput.disabled = true;
@@ -509,8 +507,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       if (roleNote) {
         roleNote.innerHTML = isMemberRole
-          ? `<strong>Role and credentials are immutable here</strong>This account is a team member with equal split across the 10 seats. To change their email or reset their password, use the Firebase Console (Authentication → Users).`
-          : `<strong>Administrator account</strong>Administrators oversee the ledger, review submissions, and cannot submit expenses or payments. Roles cannot be changed from this page.`;
+          ? `<strong>Role and credentials are immutable here</strong>This account occupies one of the ten financial seats. To change their email or reset their password, use the Firebase Console (Authentication → Users).`
+          : `<strong>Administrator account</strong>You keep all management and approval permissions and may also occupy one of the ten financial seats. Your seat number is part of the shared project split.`;
       }
 
       openDialog(dialog);
@@ -552,7 +550,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const patch = {};
       if (displayName !== current.displayName) patch.displayName = displayName;
 
-      if (current.role === 'member') {
+      if (current.role === 'member' || (current.role === 'admin' && current.uid === profile.uid)) {
         const seatRaw = seatInput.value.trim();
         const seatNumber = Number(seatRaw);
         if (seatRaw === '' || !Number.isInteger(seatNumber) || seatNumber < 1 || seatNumber > 10) {

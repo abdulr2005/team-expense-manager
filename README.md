@@ -1,18 +1,19 @@
 # TeamLedger — Team Expense Manager
 
-A static, client-side **Team Expense Manager** for exactly **10 team members + 1 administrator**, built with **HTML5, CSS3, vanilla JavaScript (ES modules)**, **Firebase Web SDK** (Auth, Firestore, Storage), **Firebase Security Rules**, and **Tesseract.js** for OCR. Deployable on **GitHub Pages** — no backend server required.
+A static, client-side **Team Expense Manager** for exactly **10 financial seats: 1 administrator + 9 members**, built with **HTML5, CSS3, vanilla JavaScript (ES modules)**, **Firebase Web SDK** (Auth, Firestore, Storage), **Firebase Security Rules**, and **Tesseract.js** for OCR. Deployable on **GitHub Pages** — no backend server required.
 
 ---
 
 ## ✨ Features
 
-- **Role-based access**: Admin (dashboard, expense submission with receipts/OCR, recording payments on behalf of a selected member, reviews, member management, reports, audit) and Member (dashboard, own expenses/payments, invoice scan, profile).
-- **Integer-piastre financial engine**: All amounts in EGP piastres (1 EGP = 100 piastres). Equal split among 10 member seats with first `total % 10` seats receiving +1 piastre.
+- **Role-based access**: The administrator keeps elevated management and approval permissions while also occupying one of the ten financial seats; the other nine seats belong to members. Both roles can submit expenses and use the financial workflows.
+- **Integer-piastre financial engine**: All amounts in EGP piastres (1 EGP = 100 piastres). Every approved expense is split equally across the fixed 10 financial seats (including the administrator's seat) with the first `total % 10` seats receiving +1 piastre, so the shares always add up to the total exactly.
+- **Automatic payment amounts**: The "Record payment" form shows the exact Remaining Amount Due (recalculated from the ledger) as a read-only value — participants never type or choose the amount. Submission is disabled when nothing is outstanding, a seat with a payment awaiting verification cannot submit another one, and the data layer re-checks the amount before writing, so overpayments cannot be created silently.
 - **OCR invoice scanning**: Camera capture or JPG/PNG/WEBP upload → Tesseract.js (English + Arabic) → structured extraction (store, invoice number, date, line items, totals) → **mandatory human verification** with arithmetic validation (`qty × unit = lineTotal`, `Σlines = subtotal`, `subtotal + tax − discount = total`).
 - **Immutable financial records**: Approved expenses/verified payments are never edited. Corrections/reversals append `adjustments` documents. Audit log is append-only.
 - **Real-time dashboards**: KPI cards, member balance table, recent transactions, approval notifications via Firestore `onSnapshot` listeners.
 - **Professional responsive UI**: Sidebar navigation, summary cards, responsive tables, modals, invoice preview, OCR progress, status badges.
-- **Security-first**: Server-enforced Firestore + Storage rules; active membership required; members create their own pending submissions; administrators may submit their own expenses and record payments for active member seats; administrators review submissions; no deletes; receipts/proofs private to the owner and administrators.
+- **Security-first**: Server-enforced Firestore + Storage rules; active membership required; members create their own pending submissions; administrators may also submit their own expenses and record payments for active seats (including their own seat); administrators review submissions; no deletes; receipts/proofs private to the owner and administrators.
 - **Zero build step**: Runs directly from `file://` or any static host (GitHub Pages, Netlify, Vercel, Firebase Hosting).
 
 ---
@@ -76,25 +77,36 @@ team-expense-manager/
 
 ## 💰 Financial Model
 
-All amounts are **integer piastres** (1 EGP = 100 piastres). No floating-point math anywhere.
+All amounts are **integer piastres** (1 EGP = 100 piastres). No floating-point math anywhere. The split always uses the **fixed 10 seats**, never the number of signed-in or active accounts: an inactive account keeps its seat and balance, and an empty seat keeps its share unassigned instead of redistributing it.
 
 | Concept | Formula |
 |---------|---------|
-| **Member Share** | `ceil(totalApprovedExpenses / 10)` — first `total % 10` seats get +1 piastre |
-| **Member Credit** | `Verified Cash Payments` + `Approved Personally Paid Purchases` + `Adjustments (affectsMemberCredit)` |
-| **Remaining Balance** | `Share − Credit` |
-| **Remaining > 0** | Member **owes** the project |
-| **Remaining < 0** | Member is **due reimbursement** |
+| **Total Share** | `floor(totalApprovedExpenses / 10)` — the first `total % 10` seat numbers get +1 piastre |
+| **Total Paid** | Σ verified payments credited to the seat |
+| **Personal Advances** | Σ approved personally paid purchases created by the seat holder |
+| **Credit Adjustments** | Σ adjustments with `affectsMemberCredit` for the seat |
+| **Remaining Amount Due** | `Total Share − Total Paid − Personal Advances − Credit Adjustments` (positive = still owed) |
+| **Remaining < 0** | The seat is **due reimbursement** |
 | **Shared-funded purchases** | Count toward project total, **not** personal credit |
+
+The administrator is one of the ten seat holders: their `users/{uid}.memberNumber` (1–10) gives them exactly one share, one set of advances, and one balance — never an extra 11th share. Role (`admin`) and seat (1–10) are independent concepts.
+
+### Automatic Payment Amount Policy
+
+- The payment form always retrieves the seat's current **Remaining Amount Due** and populates it as a **read-only** field. Manual amount entry is removed.
+- A payment is accepted only when `amount === Remaining Amount Due`. Lower and higher amounts are rejected by the form, re-validated in `js/database.js` (`submitPayment`) before the document is written, and unit-tested in `tests/calculations.test.mjs`.
+- Partial payments are not supported. Each verified payment settles the full remaining amount for that seat, and the next payment (after a later expense is approved) is recalculated from scratch.
+- A seat that already has a payment awaiting verification is blocked from submitting another one, so verified payments can never exceed the amount due.
+- Pending and rejected payments never reduce the balance; verification only credits the relevant seat and **never** recalculates or redistributes project expenses.
 
 ### Reconciliation Invariants
 
 - `Total Project Expenses = Σ Approved Expenses + Project-level Adjustments`
-- `Admin Reimbursement Due = Σ Approved Personal Expenses created by the administrator`
-- `Member Credits = Verified Payments + Approved Personal Expenses created by that member + Member Credit Adjustments`
-- `Σ Remaining Member Balances = Total Project Expenses − Σ Member Credits`
+- `Seat Holder Credits = Verified Payments + Approved Personal Expenses created by that seat holder + Seat Credit Adjustments`
+- `Σ Remaining Seat Balances = Total Project Expenses − Σ Seat Holder Credits`
+- The administrator's personally paid purchases are included in the administrator's own seat credit, not in a separate off-ledger balance.
 
-All verified in `js/calculations.js` → `calculateFinancials()` returning `{ reconciliationOk, unassignedShare, rosterComplete, activeMemberCount, memberSeatCount }`.
+All verified in `js/calculations.js` → `calculateFinancials()` returning `{ reconciliationOk, unassignedShare, rosterComplete, activeMemberCount, memberSeatCount }`, plus `calculatePaymentDue()` / `validatePaymentAmount()` for the payment workflow.
 
 ---
 
@@ -104,21 +116,23 @@ All verified in `js/calculations.js` → `calculateFinancials()` returning `{ re
 
 | Collection | Create | Read | Update | Delete |
 |------------|--------|------|--------|--------|
-| `users/{uid}` | ❌ (provisioned in Console) | ✅ Active users | ✅ Self: `displayName`; Admin: `displayName, active, memberNumber` on members | ❌ |
+| `users/{uid}` | ❌ (provisioned in Console) | ✅ Active users | ✅ Self: `displayName`; Admin: own seat number; Admin: `displayName, active, memberNumber` on other member seats | ❌ |
 | `expenses/{id}` | ✅ Active member/admin: pending, own `createdBy`, valid math | ✅ Active users | ✅ Admin: single pending→approved/rejected + review fields | ❌ |
-| `payments/{id}` | ✅ Member: own seat; Admin: active member seat with `recordedBy` audit | ✅ Active users | ✅ Admin: single pending→verified/rejected + review fields | ❌ |
-| `adjustments/{id}` | ✅ Admin only (manual/correction/reversal) | ✅ Active users | ❌ | ❌ |
+| `payments/{id}` | ✅ Member: own seat; Admin: any active member seat or their own admin seat, with `recordedBy` audit (amount must equal the system-calculated due — app layer) | ✅ Active users | ✅ Admin: single pending→verified/rejected + review fields | ❌ |
+| `adjustments/{id}` | ✅ Admin only for any assigned financial seat (manual/correction/reversal) | ✅ Active users | ❌ | ❌ |
 | `auditLogs/{id}` | ✅ Member submissions; Admin submissions, payment entry, reviews, adjustments, member updates, settings (deterministic IDs) | ✅ Admin only | ❌ | ❌ |
 | `projectSettings/global` | ❌ | ✅ Active users (global only) | ✅ Admin only (fixed schema) | ❌ |
 
-**Key helpers**: `isActive()` → `exists(/databases/.../users/$(uid)) && get(...).data.active == true`; `isAdmin()` → `isActive() && get(...).data.role == 'admin'`.
+**Key helpers**: `isActive()` → `exists(/databases/.../users/$(uid)) && get(...).data.active == true`; `isAdmin()` → `isActive() && get(...).data.role == 'admin'`; `hasFinancialSeat(uid)` → `role in ['admin','member'] && memberNumber is int && 1 <= memberNumber <= 10`.
+
+> **Enforcement boundary**: Firestore Rules cannot aggregate collection totals, so the exact payment amount ("must equal the Remaining Amount Due") and the "no second payment while one is pending" rule are enforced in the application layer (`js/calculations.js` + `js/database.js`) and by the administrator's verification step. The rules still enforce the credited seat, `recordedBy`, a positive integer amount, immutability, and single verification. See **Limitations** for the smallest server-side upgrade path.
 
 ### Storage (`firebase/storage.rules`)
 
 | Path | Read | Create | Update/Delete |
 |------|------|--------|---------------|
 | `receipts/{ownerId}/{expenseId}/{fileName}` | Owner or Admin (if `users/{ownerId}.active`) | Active owner, `resource == null` (no overwrite), `image/jpeg|png|webp`, ≤10 MB | ❌ |
-| `proofs/{ownerId}/{paymentId}/{fileName}` | Owner or Admin (if `users/{ownerId}.active`) | Member self-upload or Admin for an active member seat, `resource == null`, `image/jpeg|png|webp`, ≤10 MB | ❌ |
+| `proofs/{ownerId}/{paymentId}/{fileName}` | Owner or Admin (if `users/{ownerId}.active`) | Member self-upload or Admin for an active member seat / own active admin seat, `resource == null`, `image/jpeg|png|webp`, ≤10 MB | ❌ |
 | Other paths | ❌ | ❌ | ❌ |
 
 ---
@@ -140,14 +154,14 @@ All verified in `js/calculations.js` → `calculateFinancials()` returning `{ re
 1. **Authentication** → **Sign-in method** → **Email/Password** → **Enable**
 2. **Authentication** → **Settings** → **Authorized domains** → add `your-username.github.io` (for GitHub Pages)
 
-### 3. Provision Users (Admin + 10 Members)
+### 3. Provision Users (10 Seats Total)
 
-In **Authentication** → **Users**, create **11 accounts** with Email/Password:
+In **Authentication** → **Users**, create **10 accounts** with Email/Password: one administrator and nine members.
 
-| # | Email | Role | Notes |
+| Seat # | Email | Role | Notes |
 |---|-------|------|-------|
-| 1 | `admin@yourdomain.com` | Admin | First admin |
-| 2–11 | `member1@...` … `member10@...` | Member | Exactly 10 members |
+| 1 | `admin@yourdomain.com` | Admin | Administrator also occupies seat 1 |
+| 2–10 | `member1@...` … `member9@...` | Member | Nine remaining seats |
 
 Copy each generated **UID** — you need them for step 5.
 
@@ -158,7 +172,7 @@ Copy each generated **UID** — you need them for step 5.
 
 ### 5. Create `users/{uid}` Documents
 
-In **Firestore** → **Data**, create collection `users` with **11 documents** (ID = UID from step 3):
+In **Firestore** → **Data**, create collection `users` with **10 documents** (ID = UID from step 3):
 
 ```json
 // Admin document
@@ -167,26 +181,35 @@ In **Firestore** → **Data**, create collection `users` with **11 documents** (
   "displayName": "Layla Hassan",
   "role": "admin",
   "active": true,
-  "memberNumber": 0,
+  "memberNumber": 1,
   "createdAt": <serverTimestamp>,
   "updatedAt": <serverTimestamp>
 }
 
-// Member documents (repeat for 10 members, memberNumber 1–10)
+// Member documents (repeat for 9 members, memberNumber 2–10)
 {
   "email": "member1@yourdomain.com",
   "displayName": "Omar Khaled",
   "role": "member",
   "active": true,
-  "memberNumber": 1,
+  "memberNumber": 2,
   "createdAt": <serverTimestamp>,
   "updatedAt": <serverTimestamp>
 }
 ```
 
-- Exactly **one admin** with `memberNumber: 0`
-- Exactly **10 members** with `memberNumber: 1` … `10` (unique)
+- Exactly **one admin** with a unique seat number from `1` to `10`
+- Exactly **nine members** filling the other seat numbers (unique)
+- Exactly **10 assigned seats total**, including the administrator
 - All `active: true`
+
+#### Assigning the administrator's seat without creating a second account
+
+The administrator uses the **same UID** for administrative actions and personal financial calculations — there is no second "member" account:
+
+1. If the admin document already exists with `memberNumber: 0` (legacy setup), sign in as the administrator and open **Members → Edit (your own row) → Member seat**, then set a seat number from `1` to `10`. The role stays `admin` and every permission is retained; the seat simply makes the account one of the ten financial participants.
+2. Alternatively, set `memberNumber` (1–10) directly on the admin's `users/{uid}` document in the Firebase Console.
+3. If the seat number you want is already taken, either pick another free number or move the other account first — seat numbers must stay unique across all ten participants. The Members page and `adminUpdateMember()` refuse a duplicate seat number.
 
 ### 6. Create `projectSettings/global`
 
@@ -278,23 +301,25 @@ npx serve .
 
 ```bash
 npm test
-# Runs: calculations.test.mjs, ocr-parser.test.mjs
-# Expected: 24 pass / 0 fail
+# Runs: tests/calculations.test.mjs, tests/ocr-parser.test.mjs, tests/permissions.test.mjs
+# Expected: 36 pass / 0 fail
 ```
+
+Covered cases include: exactly 10 seats with one administrator and nine members; the administrator receiving exactly one share while keeping `role: "admin"`; equal splits across all ten seats; pending/rejected expenses never affecting shares; cumulative recalculation when a new expense is approved; verified payments reducing only the paying seat; pending/rejected payments never reducing balances; `calculatePaymentDue`/`validatePaymentAmount` rejecting amounts lower or higher than the calculated amount; the administrator paying toward their own seat; administrator permissions staying intact; and the reconciliation invariants.
 
 ### Security Rules Tests (Emulator)
 
-Requires **JRE 21** (`java -version` → 21.x).
+Requires **JRE 21** (`java -version` → 21.x) and the Firebase CLI, plus a rules-test runner built with `@firebase/rules-unit-testing`.
 
 ```bash
 # From repo root
 firebase emulators:exec --project demo-teamledger \
   --config firebase.json --only firestore,storage \
   "node tests/rules-test.mjs"
-# Expected: 184 pass / 0 fail
+# Expected: every case in tests/security-test-cases.md passes (0 fail)
 ```
 
-See `tests/security-test-cases.md` for the full rule→test mapping.
+See `tests/security-test-cases.md` for the full rule→test mapping, including the administrator's own seat assignment, administrator expense submission, seat-credited payments with `recordedBy`, and the storage proof rules.
 
 ---
 
@@ -331,7 +356,7 @@ gh repo create YOUR_USERNAME/team-expense-manager --public --source=. --remote=o
 | `authEmulatorPort` | Auth emulator port (default: 9099) |
 | `firestoreEmulatorPort` | Firestore emulator port (default: 8080) |
 | `storageEmulatorPort` | Storage emulator port (default: 9199) |
-| `teamSize` | Number of member seats (default: 10, fixed by rules) |
+| `teamSize` | Number of financial seats (default: 10, fixed by rules) |
 | `currency` | Display currency (default: `EGP`, fixed by rules) |
 
 ### Runtime Override (Tests / Emulators)
@@ -375,7 +400,9 @@ All five URLs verified **HTTP 200**. No npm dependencies in browser — pure ES 
 
 | Area | Limitation |
 |------|------------|
-| **Member seat uniqueness** | Enforced in app layer (`js/members.js`), not in rules (Firestore rules cannot enforce cross-doc uniqueness). |
+| **Seat number uniqueness** | Enforced in the app layer (`js/members.js`, `js/database.js`), not in rules (Firestore rules cannot enforce cross-doc uniqueness). |
+| **Exact payment amount / no overpayment** | Enforced in the app layer: the form populates a read-only amount, `js/calculations.js` (`calculatePaymentDue` + `validatePaymentAmount`) derives and validates it, and `js/database.js` re-checks it before writing. Firestore Rules cannot aggregate collection totals, so a hand-crafted client that bypasses the app could still write a wrong amount — the administrator's verification step is the authoritative gate. **Smallest safe server-side fix**: a Cloud Function (or Admin SDK script) that recomputes `calculatePaymentDue` and rejects/ignores any payment whose amount does not match (or blocks a second pending payment) before it can be verified. No such backend exists in this static deployment. |
+| **Pending-payment double submission** | Same boundary as above: blocked by the app and re-checked in `js/database.js`; a custom client could write two pending records, but only verified records credit the seat and the administrator can reject duplicates. |
 | **Already-reversed check** | App-layer only (`js/admin.js`). |
 | **Future-dated purchases/payments** | App-layer validation only. |
 | **Line-item structure/sums** | App-layer + OCR review; rules only check total arithmetic. |

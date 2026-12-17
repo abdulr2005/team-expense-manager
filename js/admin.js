@@ -18,7 +18,7 @@ import {
   subscribeExpenses,
   subscribePayments,
   subscribeUsers,
-} from './database.js';
+} from './database.js?v=share20261217';
 import {
   ADJUSTMENT_TYPES,
   PAYMENT_METHODS,
@@ -27,7 +27,7 @@ import {
   parsePiastres,
   piastresToInput,
   validateAdjustmentDraft,
-} from './calculations.js';
+} from './calculations.js?v=share20261217';
 import {
   auditActionLabel,
   avatarHtml,
@@ -778,6 +778,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     const member = users.get(payment.memberId);
     const memberDisplay = member?.displayName || member?.email || 'Unknown member';
     const reviewer = payment.reviewedBy ? users.get(payment.reviewedBy) : null;
+    // The credited seat (memberId) and the person who recorded the payment
+    // (recordedBy) can differ when an administrator enters a payment for
+    // another seat holder. Keep that distinction visible during verification.
+    const recorder = payment.recordedBy && payment.recordedBy !== payment.memberId
+      ? users.get(payment.recordedBy)
+      : null;
     const methodLabel = PAYMENT_METHODS[payment.paymentMethod] || 'Other';
     return `
       <div class="form-alert form-alert-error" id="review-error" role="alert" hidden></div>
@@ -789,8 +795,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         ${statusPill(payment.status, 'payment')}
       </div>
       <dl class="detail-grid">
-        <div class="detail-item"><dt>Member</dt><dd>${escapeHtml(memberDisplay)}</dd></div>
+        <div class="detail-item"><dt>Member (credited seat)</dt><dd>${escapeHtml(memberDisplay)}</dd></div>
         <div class="detail-item"><dt>Email</dt><dd style="font-weight: 500;">${escapeHtml(member?.email || 'No email on file')}</dd></div>
+        ${recorder ? `<div class="detail-item"><dt>Recorded by</dt><dd>${escapeHtml(recorder.displayName || recorder.email || 'Administrator')}</dd></div>` : ''}
         <div class="detail-item"><dt>Payment method</dt><dd>${escapeHtml(methodLabel)}</dd></div>
         <div class="detail-item"><dt>Payment date</dt><dd>${escapeHtml(formatPurchaseDate(payment.paymentDate))}</dd></div>
         <div class="detail-item"><dt>Submitted at</dt><dd>${escapeHtml(formatDateTime(payment.createdAt))}</dd></div>
@@ -1011,14 +1018,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!adjMember) return;
     const current = adjMember.value;
     const members = (state.users || [])
-      .filter((user) => user.role === 'member')
+      .filter((user) =>
+        ['admin', 'member'].includes(user.role)
+        && Number.isInteger(user.memberNumber)
+        && user.memberNumber >= 1
+        && user.memberNumber <= 10
+      )
       .sort((a, b) => (a.memberNumber ?? 999) - (b.memberNumber ?? 999) || String(a.displayName || '').localeCompare(String(b.displayName || ''), 'en'));
     adjMember.innerHTML = `
-      <option value="">Choose a member…</option>
+      <option value="">Choose a seat holder…</option>
       ${members
         .map(
           (member) => `
-          <option value="${escapeHtml(member.uid)}">${member.memberNumber ? `#${escapeHtml(String(member.memberNumber))} · ` : ''}${escapeHtml(member.displayName || member.email || 'Member')}${member.active === false ? ' (inactive)' : ''}</option>
+          <option value="${escapeHtml(member.uid)}">#${escapeHtml(String(member.memberNumber))} · ${escapeHtml(member.displayName || member.email || 'Seat holder')}${member.role === 'admin' ? ' · Administrator' : ''}${member.active === false ? ' (inactive)' : ''}</option>
         `
         )
         .join('')}

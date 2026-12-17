@@ -37,7 +37,7 @@ import {
   subscribeUsers,
   updateOwnProfile,
   updateProjectSettings,
-} from './database.js';
+} from './database.js?v=share20261217';
 import {
   avatarHtml,
   closeDialog,
@@ -53,7 +53,7 @@ import {
   statusPill,
   toast,
 } from './ui.js';
-import { calculateFinancials, formatPiastres, parsePiastres } from './calculations.js';
+import { calculateFinancials, formatPiastres, parsePiastres } from './calculations.js?v=share20261217';
 
 // ---------------------------------------------------------------------------
 // Session helpers
@@ -717,9 +717,19 @@ export async function initLandingPage() {
 // Profile page
 // ---------------------------------------------------------------------------
 
+/** A seat belongs to a person, not to a role: admins can hold seat numbers 1–10 too. */
+function hasFinancialSeat(profile) {
+  return Number.isInteger(profile?.memberNumber)
+    && profile.memberNumber >= 1
+    && profile.memberNumber <= 10;
+}
+
 function renderProfileIdentity(profile) {
   const root = document.getElementById('profile-identity');
   if (!root) return;
+  const seatBadge = hasFinancialSeat(profile)
+    ? `<span class="badge badge-slate">Seat #${escapeHtml(String(profile.memberNumber))}</span>`
+    : '<span class="badge badge-amber">No financial seat</span>';
   root.innerHTML = `
     ${avatarHtml(profile.displayName || profile.email, profile.uid, 'xl')}
     <div class="profile-identity-copy">
@@ -728,7 +738,7 @@ function renderProfileIdentity(profile) {
       <div class="profile-tags">
         <span class="badge ${profile.role === 'admin' ? 'badge-violet' : 'badge-blue'}">${escapeHtml(roleLabel(profile.role))}</span>
         ${statusPill(profile.active ? 'active' : 'inactive', 'member')}
-        ${profile.role === 'member' ? `<span class="badge badge-slate">Seat #${escapeHtml(profile.memberNumber ?? '—')}</span>` : ''}
+        ${seatBadge}
       </div>
     </div>
   `;
@@ -743,23 +753,29 @@ function renderFinanceSnapshot(root, profile, data) {
     members: data.users,
   });
 
-  if (profile.role === 'admin') {
-    root.innerHTML = `
-      <div class="profile-finance-grid">
+  // Administrators keep their oversight figures and can ALSO hold one of the
+  // ten financial seats, so both blocks are shown for them.
+  const adminProjectBlock = profile.role === 'admin'
+    ? `
+      <div class="profile-finance-grid" style="margin-top: 16px;">
         <div class="finance-stat"><span>Total project expenses</span><strong>${escapeHtml(formatPiastres(financials.totalExpenses))}</strong></div>
-        <div class="finance-stat"><span>Outstanding from members</span><strong>${escapeHtml(formatPiastres(financials.outstandingAmount))}</strong></div>
+        <div class="finance-stat"><span>Outstanding from seats</span><strong>${escapeHtml(formatPiastres(financials.outstandingAmount))}</strong></div>
         <div class="finance-stat"><span>Reimbursements due</span><strong>${escapeHtml(formatPiastres(financials.reimbursementCredits))}</strong></div>
       </div>
-      <p class="helper-note">${icon('info', 15)}<span>Administrators oversee the workspace and do not hold one of the 10 member shares.</span></p>
-    `;
-    return;
-  }
+    `
+    : '';
 
   const row = financials.memberRows.find((item) => item.memberId === profile.uid);
   if (!row) {
-    root.innerHTML = `<p class="muted">No member balance is available yet. Ask an administrator to confirm your member seat.</p>`;
+    root.innerHTML = profile.role === 'admin'
+      ? `
+        ${adminProjectBlock}
+        <p class="muted small" style="margin-top: 14px;">Your administrator account does not hold one of the ten financial seats yet. Assign your own seat from the team directory — no second account is needed and your role stays <strong>admin</strong>.</p>
+      `
+      : `<p class="muted">No financial seat is assigned to your account yet. Ask an administrator to assign your seat.</p>`;
     return;
   }
+
   const balanceNote =
     row.status === 'owes'
       ? 'This amount is still owed by you.'
@@ -769,19 +785,21 @@ function renderFinanceSnapshot(root, profile, data) {
   root.innerHTML = `
     <div class="profile-finance-hero">
       <div>
-        <p class="eyebrow">Your remaining balance</p>
+        <p class="eyebrow">Your remaining amount due</p>
         <p class="profile-balance-amount ${row.status === 'reimbursement' ? 'is-credit' : row.status === 'owes' ? 'is-due' : 'is-settled'}">${escapeHtml(formatPiastres(Math.abs(row.balance)))}</p>
         <p class="profile-balance-note">${escapeHtml(balanceNote)}</p>
       </div>
       <div>${statusPill(row.status, 'balance')}</div>
     </div>
     <div class="profile-finance-grid">
-      <div class="finance-stat"><span>Required share</span><strong>${escapeHtml(formatPiastres(row.share))}</strong></div>
-      <div class="finance-stat"><span>Verified payments</span><strong>${escapeHtml(formatPiastres(row.payments))}</strong></div>
-      <div class="finance-stat"><span>Approved personal advances</span><strong>${escapeHtml(formatPiastres(row.advances))}</strong></div>
+      <div class="finance-stat"><span>Total share</span><strong>${escapeHtml(formatPiastres(row.share))}</strong></div>
+      <div class="finance-stat"><span>Total paid (verified)</span><strong>${escapeHtml(formatPiastres(row.payments))}</strong></div>
+      <div class="finance-stat"><span>Personal advances</span><strong>${escapeHtml(formatPiastres(row.advances))}</strong></div>
       <div class="finance-stat"><span>Credit adjustments</span><strong>${escapeHtml(formatPiastres(row.creditAdjustments, { showPlus: true }))}</strong></div>
+      <div class="finance-stat"><span>Financial seat</span><strong>#${escapeHtml(String(row.memberNumber))}${profile.role === 'admin' ? ' · Administrator' : ''}</strong></div>
     </div>
-    <p class="helper-note">${icon('info', 15)}<span>Remaining balance = required share − verified payments − approved personal advances − credit adjustments. Only approved expenses and verified payments count.</span></p>
+    ${adminProjectBlock}
+    <p class="helper-note" style="margin-top: 14px;">${icon('info', 15)}<span>Remaining amount due = total share − verified payments − approved personal advances − credit adjustments. Only approved expenses and verified payments count; payments are always recorded at the exact calculated amount.</span></p>
   `;
 }
 
@@ -820,7 +838,13 @@ export async function initProfilePage() {
     if (nameInput) nameInput.value = profile.displayName || '';
     if (emailInput) emailInput.value = profile.email || '';
     if (roleInput) roleInput.value = roleLabel(profile.role);
-    if (seatInput) seatInput.value = profile.role === 'admin' ? 'Administrator (no member seat)' : `Seat #${profile.memberNumber ?? '—'}`;
+    if (seatInput) {
+      seatInput.value = hasFinancialSeat(profile)
+        ? `Seat #${profile.memberNumber}${profile.role === 'admin' ? ' · Administrator' : ''}`
+        : profile.role === 'admin'
+          ? 'Administrator (no seat assigned)'
+          : 'No seat assigned';
+    }
     if (statusInput) statusInput.value = profile.active ? 'Active' : 'Inactive';
     const nameForm = document.getElementById('profile-name-form');
     if (nameForm) nameForm.hidden = false;

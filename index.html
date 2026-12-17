@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0f766e" />
-  <meta name="description" content="TeamLedger — a shared, rules-protected expense ledger for a 10-person team and one administrator. Track expenses, payments, reimbursements, invoice OCR, adjustments, and audit history." />
+  <meta name="description" content="TeamLedger — a shared, rules-protected expense ledger with 10 financial seats (the administrator included). Track expenses, automatic payment amounts, reimbursements, invoice OCR, adjustments, and audit history." />
   <title>TeamLedger · Team Expense Manager</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -39,12 +39,13 @@
     <!-- Hero -->
     <section class="landing-hero" aria-labelledby="hero-title">
       <div>
-        <span class="hero-badge"><span class="hero-badge-dot" aria-hidden="true"></span>10 team members · 1 administrator · exact piastre ledger</span>
+        <span class="hero-badge"><span class="hero-badge-dot" aria-hidden="true"></span>10 financial seats · administrator included · exact piastre ledger</span>
         <h1 class="hero-title" id="hero-title">Know exactly who paid, who owes, and <em>what the team spent</em>.</h1>
         <p class="hero-copy">
-          TeamLedger is a static, Firebase-secured expense manager for a ten-person team. Members submit
-          expenses and payments — even scan receipts with on-device OCR — while the administrator reviews,
-          approves, verifies, and corrects the ledger with append-only adjustments.
+          TeamLedger is a static, Firebase-secured expense manager for exactly ten financial seats — the
+          administrator holds one of them. Everyone submits expenses and payments (the amount is calculated
+          automatically from the ledger, never typed), scans receipts with on-device OCR, while the
+          administrator reviews, approves, verifies, and corrects the ledger with append-only adjustments.
         </p>
         <div class="hero-actions">
           <a class="btn btn-primary btn-lg" href="login.html" data-cta="primary">
@@ -162,7 +163,7 @@
             <svg class="icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18"/><circle cx="16.5" cy="15" r="1"/></svg>
           </span>
           <h3>Payments &amp; verification</h3>
-          <p>Members record cash, bank transfers, InstaPay, mobile wallet or other contributions with optional proof images. Only verified payments count toward a member's credit — the administrator checks each one.</p>
+          <p>The form shows each seat's exact remaining amount due — calculated by the system and read-only, so nobody picks their own number. Participants choose the method (cash, bank transfer, InstaPay, mobile wallet) and attach proof; only verified payments count toward the seat's credit.</p>
         </article>
         <article class="feature-card">
           <span class="feature-icon" aria-hidden="true">
@@ -216,8 +217,8 @@
     <section class="landing-section" id="roles" aria-labelledby="roles-title">
       <div class="landing-section-head">
         <p class="eyebrow">Two roles, clearly separated</p>
-        <h2 id="roles-title">Built for ten member seats and one administrator</h2>
-        <p>Roles live in each user's protected profile document and can only be changed by an administrator in the Firebase console — never from the app.</p>
+        <h2 id="roles-title">Built for ten financial seats — the administrator holds one</h2>
+        <p>Role decides permissions; seat decides financial participation. Roles live in each user's protected profile document and can only be changed by an administrator in the Firebase console — never from the app. The administrator keeps every management permission and also takes one of the ten seats (seat numbers 1–10).</p>
       </div>
       <div class="role-grid">
         <article class="role-card is-admin">
@@ -232,8 +233,9 @@
             <li><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Approve or reject submitted expenses after checking the receipt.</span></li>
             <li><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Verify or reject recorded payments and inspect proofs.</span></li>
             <li><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Post corrections, reversals and manual credits; read the audit log.</span></li>
-            <li><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Rename the project, update member display names and seats, and deactivate members.</span></li>
-            <li><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Cannot submit expenses or payments, and cannot edit or delete financial records.</span></li>
+            <li><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Rename the project, manage member seats (including their own seat 1–10), and deactivate members.</span></li>
+            <li><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Also holds one of the ten seats: submits expenses, records payments (for their own seat or on behalf of a member), and sees their own remaining amount due.</span></li>
+            <li><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Cannot edit or delete financial records once submitted — corrections are append-only adjustments.</span></li>
           </ul>
         </article>
         <article class="role-card">
@@ -247,7 +249,7 @@
           <ul class="role-list">
             <li><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>See the dashboard, the team roster, and their own balance and history.</span></li>
             <li><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Submit expenses — manually or by scanning an invoice with OCR — and attach private receipt images.</span></li>
-            <li><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Record payments with proof of transfer or handover.</span></li>
+            <li><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Record payments with proof of transfer or handover — the amount is filled in automatically from the remaining amount due.</span></li>
             <li><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Cannot review, adjust, or change their own role, seat or status.</span></li>
           </ul>
         </article>
@@ -265,17 +267,17 @@
         <div>
           <h3>How the ledger formula works</h3>
           <p>
-            The project total is split equally across the ten member seats in whole piastres; the first
+            The project total is split equally across the ten financial seats (the administrator's seat included) in whole piastres; the first
             <code>(total % 10)</code> seats carry one extra piastre so the shares always add back to the total exactly.
           </p>
           <p style="margin-top: 10px;">
-            <strong>Member credit</strong> = verified payments + approved personally paid purchases + credit adjustments.
+            <strong>Seat credit</strong> = verified payments + approved personally paid purchases + credit adjustments.
             <br />
-            <strong>Remaining balance</strong> = required share − credit. A positive balance is still owed by the member; a negative balance is a reimbursement due to them. Shared-fund purchases add to project expenses but never to a member's personal credit.
+            <strong>Remaining amount due</strong> = total share − seat credit. A positive amount is still owed; a negative amount is a reimbursement due. The payment form always proposes this exact amount, read-only. Shared-fund purchases add to project expenses but never to a seat's personal credit.
           </p>
           <ol class="setup-steps">
             <li><span><strong>Firebase console:</strong> create a project, enable Email/Password Auth, Firestore and Storage.</span></li>
-            <li><span>Provision the 11 accounts (one admin, ten members) and their <code>users/{uid}</code> profile documents with roles and seats 1–10.</span></li>
+            <li><span>Provision the 10 accounts (one admin + nine members) and their <code>users/{uid}</code> profile documents with unique seats 1–10 — the admin's seat included.</span></li>
             <li><span>Paste the web app config into <code>js/firebase-config.js</code> and deploy the rules in <code>firebase/</code>.</span></li>
             <li><span>Publish the folder with GitHub Pages — no backend server is required.</span></li>
           </ol>
@@ -293,7 +295,7 @@ js/        auth, database, permissions, calculations,
 css/       style, dashboard, responsive
 firebase/  firestore.rules, storage.rules
 tests/     calculations.test.mjs, ocr-parser.test.mjs,
-           security-test-cases.md</code></pre>
+           permissions.test.mjs, security-test-cases.md</code></pre>
         </div>
       </div>
     </section>

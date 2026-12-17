@@ -1,10 +1,14 @@
 # TeamLedger Security Test Cases
 
-This document maps every Firestore and Cloud Storage security rule to explicit test cases with expected allow/deny outcomes. Run the automated suite via:
+This document maps every Firestore and Cloud Storage security rule to explicit test cases with expected allow/deny outcomes. The model is **10 financial seats total, including the administrator**: role (`admin`/`member`) determines permissions, while `users/{uid}.memberNumber` (1–10) determines financial participation. An administrator with a seat number is a full participant; an administrator without one keeps every permission but no seat.
+
+Run the suite with the Firebase Emulator Suite (requires **JRE 21** and the Firebase CLI):
 
 ```bash
-firebase emulators:exec --project demo-teamledger --only firestore,storage "node rules-test.mjs"
+firebase emulators:exec --project demo-teamledger --config firebase.json --only firestore,storage "node tests/rules-test.mjs"
 ```
+
+Expected result: every case below passes (0 failures).
 
 ---
 
@@ -38,7 +42,7 @@ Every read/write operation requires an authenticated user who has an **active** 
 
 ## 2. Users — Provisioned Only, Immutable Roles, Narrow Self/Admin Edits
 
-Accounts are provisioned only in the Firebase Console. No client-side registration. Roles and `memberNumber` are immutable; email is immutable.
+Accounts are provisioned only in the Firebase Console. No client-side registration. Roles and email are immutable. Members can only change their own display name; the administrator can assign or change their own financial seat (1–10) without touching their role, and can manage member seat numbers/status on other member accounts.
 
 | # | Rule Area | Test | Expected |
 |---|-----------|------|----------|
@@ -46,7 +50,7 @@ Accounts are provisioned only in the Firebase Console. No client-side registrati
 | 2.2 | Users | Admin creates a user doc (client) | **DENY** |
 | 2.3 | Users | Member deletes own user doc | **DENY** |
 | 2.4 | Users | Admin deletes a member user doc | **DENY** |
-| 2.5 | Users | Member updates own `displayName` (2–60 chars) | **ALLOW** |
+| 2.5 | Users | Member updates own `displayName` (2–80 chars) | **ALLOW** |
 | 2.6 | Users | Member updates own `role` | **DENY** |
 | 2.7 | Users | Member updates own `active` | **DENY** |
 | 2.8 | Users | Member updates own `memberNumber` | **DENY** |
@@ -59,28 +63,34 @@ Accounts are provisioned only in the Firebase Console. No client-side registrati
 | 2.15 | Users | Admin reactivates a member with seat | **ALLOW** |
 | 2.16 | Users | Admin changes a member `role` | **DENY** |
 | 2.17 | Users | Admin changes a member `email` | **DENY** |
-| 2.18 | Users | Admin sets `memberNumber: 0` | **DENY** |
-| 2.19 | Users | Admin sets `memberNumber: 11` | **DENY** |
+| 2.18 | Users | Admin sets a member `memberNumber: 0` | **DENY** |
+| 2.19 | Users | Admin sets a member `memberNumber: 11` | **DENY** |
 | 2.20 | Users | Admin deactivates own account | **DENY** |
-| 2.21 | Users | Admin changes own role via admin path | **DENY** |
+| 2.21 | Users | Admin changes own role via any path | **DENY** |
 | 2.22 | Users | Admin deactivates another admin | **DENY** |
 | 2.23 | Users | Admin renames own `displayName` via self path | **ALLOW** |
+| 2.24 | Users | Admin assigns own financial seat (`memberNumber: 1`–`10`) via self path | **ALLOW** |
+| 2.25 | Users | Admin changes own `memberNumber` to `0` or `11` | **DENY** |
+| 2.26 | Users | Admin changes own `active` while assigning a seat | **DENY** |
+| 2.27 | Users | Admin changes own `email`/`role` while assigning a seat | **DENY** |
+| 2.28 | Users | Admin assigns own seat without `updatedAt == request.time` | **DENY** |
 
 > **App-layer only (not enforceable in rules):**
-> - `memberNumber` uniqueness (1..10 per member) enforced in `js/members.js` and `js/database.js`.
+> - `memberNumber` uniqueness (1..10 across all seat holders, including the administrator) enforced in `js/members.js` and `js/database.js`.
+> - Firestore rules cannot enforce cross-document uniqueness; the Members page and `adminUpdateMember` reject a seat number already held by another account.
 
 ---
 
-## 3. Expenses — Member-Owned Pending Submissions, Admin-Only Single Review
+## 3. Expenses — Own Pending Submissions, Admin-Only Single Review
 
-Members may **only** create `status: 'pending'` expenses with all required fields and correct integer-piastre arithmetic (`totalAmount == subtotal + tax - discount`). Admins may review **once** (pending → approved/rejected) and cannot edit financial fields afterward.
+Active members **and the administrator** may create `status: 'pending'` expenses in their own name with all required fields and correct integer-piastre arithmetic (`totalAmount == subtotal + tax - discount`). Admins may review **once** (pending → approved/rejected) and cannot edit financial fields afterward.
 
 | # | Rule Area | Test | Expected |
 |---|-----------|------|----------|
 | 3.1 | Expenses | Member creates valid pending expense | **ALLOW** |
 | 3.2 | Expenses | Member creates expense with receipt in own folder | **ALLOW** |
 | 3.3 | Expenses | Member creates OCR-verified pending expense | **ALLOW** |
-| 3.4 | Expenses | Admin creates an expense | **DENY** |
+| 3.4 | Expenses | Admin creates a valid pending expense in their own name | **ALLOW** |
 | 3.5 | Expenses | Member creates expense for another member (`createdBy`) | **DENY** |
 | 3.6 | Expenses | Member creates expense with `status: 'approved'` | **DENY** |
 | 3.7 | Expenses | Member creates expense with `totalAmount ≠ subtotal + tax - discount` | **DENY** |
@@ -111,6 +121,8 @@ Members may **only** create `status: 'pending'` expenses with all required field
 | 3.32 | Expenses | Rejected expense cannot be approved afterwards | **DENY** |
 | 3.33 | Expenses | Member reads all expenses | **ALLOW** |
 | 3.34 | Expenses | `createdAt` must be `serverTimestamp()` (== `request.time`) | **DENY** if client-set |
+| 3.35 | Expenses | Admin creates an expense with `createdBy` = another member | **DENY** |
+| 3.36 | Expenses | Admin creates an expense with `status: 'approved'` | **DENY** |
 
 > **App-layer only (not enforceable in rules):**
 > - Per-line `quantity * unitPrice == lineTotal` (validated in `js/calculations.js` + OCR review).
@@ -121,15 +133,15 @@ Members may **only** create `status: 'pending'` expenses with all required field
 
 ---
 
-## 4. Payments — Member-Owned Pending Submissions, Admin-Only Verification
+## 4. Payments — Seat-Credited Pending Records, Admin-Only Verification
 
-Members submit `status: 'pending'` payments with positive integer `amount`, allowed `paymentMethod`, optional proof in own folder. Admins verify/reject **once**.
+Members submit `status: 'pending'` payments for **their own seat only** with positive integer `amount`, allowed `paymentMethod`, optional proof in the credited seat's folder. Administrators may record a payment for an active member seat or their own administrator seat, always stamping `recordedBy`. Admins verify/reject **once**.
 
 | # | Rule Area | Test | Expected |
 |---|-----------|------|----------|
 | 4.1 | Payments | Member creates valid pending payment | **ALLOW** |
 | 4.2 | Payments | Member creates payment with proof in own folder | **ALLOW** |
-| 4.3 | Payments | Admin creates a payment | **DENY** |
+| 4.3 | Payments | Admin records a payment for an active member seat | **ALLOW** |
 | 4.4 | Payments | Member creates payment for another member | **DENY** |
 | 4.5 | Payments | Member creates zero `amount` | **DENY** |
 | 4.6 | Payments | Member creates negative `amount` | **DENY** |
@@ -146,16 +158,27 @@ Members submit `status: 'pending'` payments with positive integer `amount`, allo
 | 4.17 | Payments | Admin rejects without `reviewNote` | **DENY** |
 | 4.18 | Payments | Admin rejects with valid `reviewNote` | **ALLOW** |
 | 4.19 | Payments | `createdAt` must be `serverTimestamp()` | **DENY** if client-set |
+| 4.20 | Payments | Admin records a payment for their own administrator seat | **ALLOW** |
+| 4.21 | Payments | Admin records a payment for another administrator's seat | **DENY** |
+| 4.22 | Payments | Admin records a payment for an inactive member | **DENY** |
+| 4.23 | Payments | Admin records a payment for a member with no seat (`memberNumber` missing/0) | **DENY** |
+| 4.24 | Payments | Member sets `recordedBy` to a different uid | **DENY** |
+| 4.25 | Payments | Member sets `memberId` to their own uid but `recordedBy` to an administrator | **DENY** |
+| 4.26 | Payments | Admin records a payment with `proofPath` under the credited seat's folder | **ALLOW** |
+| 4.27 | Payments | Admin records a payment with `proofPath` under a different member's folder | **DENY** |
 
 > **App-layer only:**
 > - `paymentDate` not in the future (validated in `js/payments.js`).
-> - `proofPath` format validated in `js/database.js` (own folder + expenseId-like segment).
+> - `proofPath` format validated in `js/database.js` (credited seat folder + paymentId segment).
+> - **The payment amount must equal the system-calculated Remaining Amount Due** (validated in `js/calculations.js` `validatePaymentAmount` + re-checked in `js/database.js` `submitPayment` before writing). Manual amount entry is disabled in the form and the read-only field is not trusted.
+> - **A seat with a payment already awaiting verification cannot submit another payment** (same validation path), so verified payments can never exceed the amount due.
+> - Firestore Rules cannot aggregate collection totals, so these two constraints are enforced client-side and by the administrator's verification step. See README "Limitations" for the smallest server-side upgrade path (a Cloud Function that recomputes the due before writing or verifying).
 
 ---
 
 ## 5. Adjustments — Append-Only, Admin-Only, Mirrored Reversals
 
-Three kinds: `manual` (credit only, no target), `correction` (mirrors original expense/payment type/flags), `reversal` (negates a prior adjustment with exact opposite amount, same member, same type/flags). All `amount` are non-zero integer piastres. Reason 5–500 chars.
+Three kinds: `manual` (credit only, no target), `correction` (mirrors original expense/payment type/flags), `reversal` (negates a prior adjustment with exact opposite amount, same member, same type/flags). The target must be a financial seat holder — a member **or the administrator** with `memberNumber` 1–10. All `amount` are non-zero integer piastres. Reason 5–500 chars.
 
 | # | Rule Area | Test | Expected |
 |---|-----------|------|----------|
@@ -165,8 +188,8 @@ Three kinds: `manual` (credit only, no target), `correction` (mirrors original e
 | 5.4 | Adjustments | Member creates an adjustment | **DENY** |
 | 5.5 | Adjustments | Admin adjustment with `amount: 0` | **DENY** |
 | 5.6 | Adjustments | Admin adjustment with fractional `amount` | **DENY** |
-| 5.7 | Adjustments | Admin adjustment targeting another admin | **DENY** |
-| 5.8 | Adjustments | Admin adjustment targeting nonexistent member | **DENY** |
+| 5.7 | Adjustments | Admin adjustment targeting a seat holder (member or seated administrator) | **ALLOW** |
+| 5.8 | Adjustments | Admin adjustment targeting an account with no financial seat | **DENY** |
 | 5.9 | Adjustments | Admin adjustment with short reason (<5 chars) | **DENY** |
 | 5.10 | Adjustments | `kind: 'manual'` with wrong `type` (not `manual_credit`) | **DENY** |
 | 5.11 | Adjustments | `kind: 'manual'` referencing `targetId` | **DENY** |
@@ -251,7 +274,8 @@ Only `projectSettings/global` exists. Fields: `teamSize: 10`, `currency: 'EGP'`,
 
 Paths: `receipts/{ownerId}/{expenseId}/{fileName}`, `proofs/{ownerId}/{paymentId}/{fileName}`.  
 Rules:
-- `allow create: if resource == null && isMember() && request.auth.uid == ownerId && isAllowedImage()` — `resource == null` prevents overwriting reviewed files.
+- Receipts: `allow create: if resource == null && isActive() && request.auth.uid == ownerId && isAllowedImage()` — any active account (member or administrator) uploads receipts into its own folder only.
+- Proofs: `allow create` for the member themself, or for an administrator when `ownerId` is an active member seat or the administrator's own active seat — `resource == null` prevents overwriting reviewed files.
 - `allow read: if canRead(ownerId)` — owner or admin, requires active `users/{ownerId}`.
 - `allow update, delete: if false` — immutable.
 - `isAllowedImage()` → `image/jpeg|png|webp`, size ≤ 10 MB.
@@ -263,7 +287,7 @@ Rules:
 | 8.3 | Storage | Member uploads WEBP receipt to own folder | **ALLOW** |
 | 8.4 | Storage | Member uploads receipt into another member folder | **DENY** |
 | 8.5 | Storage | Member uploads proof into another member folder | **DENY** |
-| 8.6 | Storage | Admin uploads a receipt | **DENY** |
+| 8.6 | Storage | Admin uploads a receipt into their own folder (own expense) | **ALLOW** |
 | 8.7 | Storage | Admin uploads receipt into a member folder | **DENY** |
 | 8.8 | Storage | Member uploads text file as receipt | **DENY** |
 | 8.9 | Storage | Member uploads GIF receipt | **DENY** |
@@ -289,6 +313,11 @@ Rules:
 | 8.29 | Storage | Inactive member uploads receipt | **DENY** |
 | 8.30 | Storage | Signed-in user without `users/{uid}` uploads receipt | **DENY** |
 | 8.31 | Storage | Deactivated member cannot upload/read | **DENY** |
+| 8.32 | Storage | Admin uploads payment proof into an active member seat's folder | **ALLOW** |
+| 8.33 | Storage | Admin uploads payment proof into their own active seat's folder | **ALLOW** |
+| 8.34 | Storage | Admin uploads payment proof into another administrator's folder | **DENY** |
+| 8.35 | Storage | Admin uploads payment proof for a member without a seat (`memberNumber` missing/0) | **DENY** |
+| 8.36 | Storage | Admin uploads payment proof for an inactive member | **DENY** |
 
 ---
 
@@ -296,7 +325,10 @@ Rules:
 
 | Constraint | Enforced In |
 |------------|-------------|
-| `memberNumber` uniqueness (1–10 per member) | `js/members.js`, `js/database.js` |
+| `memberNumber` uniqueness (1–10 across all seat holders, including the administrator) | `js/members.js`, `js/database.js` |
+| Payment amount equals the system-calculated Remaining Amount Due (no lower/higher amounts) | `js/calculations.js` `calculatePaymentDue` + `validatePaymentAmount`, re-checked in `js/database.js` `submitPayment`, covered by `tests/calculations.test.mjs` |
+| No second payment while one is awaiting verification (no overpayments) | `js/calculations.js` `calculatePaymentDue` (`canPay: false`), re-checked in `js/database.js` |
+| Payment form amount is read-only and submission is disabled when nothing is due | `js/payments.js` + `payments.html` |
 | Already-reversed adjustment check | `js/admin.js` |
 | `purchaseDate` / `paymentDate` not in future | `js/expenses.js`, `js/payments.js` |
 | Per-line `quantity × unitPrice = lineTotal` | `js/calculations.js`, OCR review |
@@ -304,21 +336,27 @@ Rules:
 | `subtotal + tax - discount = totalAmount` | `js/calculations.js`, `js/database.js` (create), rules (create) |
 | `lineItems` non-empty, positive integers | `js/expenses.js`, `js/calculations.js` |
 | OCR `userVerifiedAt` presence when OCR block submitted | `invoice-scan.html` (checkbox) |
-| Deterministic audit ID pattern for member submissions | `js/database.js` `auditPayload` |
+| Deterministic audit ID pattern for submissions | `js/database.js` `auditPayload` |
 | Project total never negative preview | `js/calculations.js` `reconciliationOk` |
 
 ---
 
 ## Running the Tests
 
+The pure-logic suite runs with Node only:
+
 ```bash
-# From the repo root (requires JRE 21 in PATH or JAVA_HOME)
-firebase emulators:exec --project demo-teamledger \
-  --config firebase.json --only firestore,storage \
-  "node C:/Users/abdul/AppData/Local/Temp/opencode/fb/rules-test.mjs"
+npm test
+# Runs: tests/calculations.test.mjs, tests/ocr-parser.test.mjs, tests/permissions.test.mjs
 ```
 
-Expected output:
+The emulator suite additionally requires **JRE 21** and the Firebase CLI:
+
+```bash
+# From the repo root, with a rules-test runner that uses @firebase/rules-unit-testing
+firebase emulators:exec --project demo-teamledger \
+  --config firebase.json --only firestore,storage \
+  "node tests/rules-test.mjs"
 ```
-Rules test summary: 184 passed, 0 failed
-```
+
+Expected output: every case in this document passes with 0 failures.
