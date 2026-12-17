@@ -55,6 +55,16 @@ service cloud.firestore {
       return isActive() && currentUserData().role == 'member';
     }
 
+    // A financial seat can belong to a normal member or to the administrator.
+    function isAssignedSeat(uid) {
+      return exists(userPath(uid))
+        && get(userPath(uid)).data.active == true
+        && get(userPath(uid)).data.role in ['admin', 'member']
+        && get(userPath(uid)).data.memberNumber is int
+        && get(userPath(uid)).data.memberNumber >= 1
+        && get(userPath(uid)).data.memberNumber <= 10;
+    }
+
     function changedKeys() {
       return request.resource.data.diff(resource.data).affectedKeys();
     }
@@ -226,9 +236,11 @@ service cloud.firestore {
         && (
           (isMember() && request.resource.data.memberId == request.auth.uid)
           || (isAdmin()
-            && exists(userPath(request.resource.data.memberId))
-            && get(userPath(request.resource.data.memberId)).data.role == 'member'
-            && get(userPath(request.resource.data.memberId)).data.active == true)
+            && isAssignedSeat(request.resource.data.memberId)
+            && (
+              get(userPath(request.resource.data.memberId)).data.role == 'member'
+              || request.resource.data.memberId == request.auth.uid
+            ))
         )
         && request.resource.data.amount is int
         && request.resource.data.amount > 0
