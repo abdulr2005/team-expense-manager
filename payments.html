@@ -88,7 +88,7 @@
         <div>
           <p class="eyebrow">New payment</p>
           <h2 class="modal-title" id="payment-dialog-title">Record a payment</h2>
-          <p class="modal-subtitle" id="payment-dialog-subtitle">The amount is the exact remaining amount due calculated by the system — you only choose the payment method and attach proof. The credit is applied after an administrator verifies it.</p>
+          <p class="modal-subtitle" id="payment-dialog-subtitle">This payment is for your own account. The system calculates your exact remaining amount due — you only choose the payment method and attach proof. An administrator verifies it before your balance is updated.</p>
         </div>
         <button type="button" class="icon-btn" data-close-dialog aria-label="Close payment form">
           <svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
@@ -99,23 +99,14 @@
         <div id="payment-form-error" class="form-alert form-alert-error" role="alert" tabindex="-1" hidden></div>
         <div id="payment-context" class="helper-note" style="margin-bottom: 16px;"></div>
 
-        <div class="field span-2" id="payment-member-field" hidden>
-          <label for="pay-member">Credit this seat holder <span class="req" aria-hidden="true">*</span></label>
-          <select id="pay-member" name="memberId">
-            <option value="">Choose a seat holder…</option>
-          </select>
-          <p class="field-hint">Administrators can record their own contribution or enter a payment for another seat holder. The selected seat receives credit only after verification.</p>
-          <p class="field-error" data-error-for="memberId" hidden></p>
-        </div>
-
         <div class="form-grid">
           <div class="field">
-            <label for="pay-amount">Amount due (EGP) <span class="req" aria-hidden="true">*</span></label>
+            <label for="pay-amount">Your amount due (EGP) <span class="req" aria-hidden="true">*</span></label>
             <div class="money-field">
               <span class="currency-prefix">EGP</span>
               <input id="pay-amount" name="amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" readonly aria-readonly="true" tabindex="-1" />
             </div>
-            <p class="field-hint" id="payment-amount-note">Calculated automatically by the system from approved expenses, verified payments, advances, and adjustments. Manual amount entry is disabled.</p>
+            <p class="field-hint" id="payment-amount-note">Your amount is calculated automatically from approved expenses, verified payments, personal advances, and adjustments. You cannot enter a different amount.</p>
             <p class="field-error" data-error-for="amount" hidden></p>
           </div>
           <div class="field">
