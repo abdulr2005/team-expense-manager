@@ -18,8 +18,8 @@ rules_version = '2';
 //    pending expense (approved/rejected) or payment (verified/rejected) once.
 //    Corrections are appended to `adjustments`; review errors are reversed by
 //    appending a mirror-image reversal adjustment.
-//  * Audit logs are append-only and must match the actor and (where the target
-//    already exists) the pending record being acted on.
+//  * Audit logs are append-only and must match the authenticated actor.
+//    Review entries also verify the pending record they refer to.
 //
 // Deploy with:  firebase deploy --only firestore:rules
 // ===========================================================================
@@ -391,8 +391,8 @@ service cloud.firestore {
           );
       }
 
-      // Administrators log reviews of PENDING records, appended adjustments,
-      // member-record edits, and project renames.
+      // Administrators log their own submissions, reviews of PENDING records,
+      // appended adjustments, member-record edits, and project renames.
       function adminAuditValid() {
         return isAdmin()
           && request.resource.data.actorRole == 'admin'
