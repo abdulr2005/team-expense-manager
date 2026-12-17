@@ -18,7 +18,7 @@ import {
   subscribeExpenses,
   subscribePayments,
   subscribeUsers,
-} from './database.js';
+} from './database.js?v=seat20261217';
 import {
   ADJUSTMENT_TYPES,
   PAYMENT_METHODS,
@@ -27,7 +27,7 @@ import {
   parsePiastres,
   piastresToInput,
   validateAdjustmentDraft,
-} from './calculations.js';
+} from './calculations.js?v=seat20261217';
 import {
   auditActionLabel,
   avatarHtml,
