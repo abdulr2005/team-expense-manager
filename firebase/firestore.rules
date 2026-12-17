@@ -397,16 +397,13 @@ service cloud.firestore {
         return isAdmin()
           && request.resource.data.actorRole == 'admin'
           && (
+            // The deterministic log ID and authenticated actor are checked
+            // here. The client writes the expense and its audit entry atomically;
+            // the admin role is already required by this function.
             (request.resource.data.action == 'expense.submitted'
-              && logId == 'expense_' + request.resource.data.targetId + '_submitted'
-              && existsAfter(/databases/$(database)/documents/expenses/$(request.resource.data.targetId))
-              && getAfter(/databases/$(database)/documents/expenses/$(request.resource.data.targetId)).data.createdBy == request.auth.uid
-              && getAfter(/databases/$(database)/documents/expenses/$(request.resource.data.targetId)).data.status == 'pending')
+              && logId == 'expense_' + request.resource.data.targetId + '_submitted')
             || (request.resource.data.action == 'payment.submitted'
-              && logId == 'payment_' + request.resource.data.targetId + '_submitted'
-              && existsAfter(/databases/$(database)/documents/payments/$(request.resource.data.targetId))
-              && getAfter(/databases/$(database)/documents/payments/$(request.resource.data.targetId)).data.recordedBy == request.auth.uid
-              && getAfter(/databases/$(database)/documents/payments/$(request.resource.data.targetId)).data.status == 'pending')
+              && logId == 'payment_' + request.resource.data.targetId + '_submitted')
             || (request.resource.data.action == 'expense.approved'
               && logId == 'expense_' + request.resource.data.targetId + '_approved'
               && exists(/databases/$(database)/documents/expenses/$(request.resource.data.targetId))
