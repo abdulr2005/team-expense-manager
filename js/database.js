@@ -335,7 +335,7 @@ export async function submitExpense(actor, draft, receiptFile, handlers = {}) {
       category: payload.category,
       invoiceNumberLength: payload.invoiceNumber?.length ?? null,
       purchaseDate: payload.purchaseDate,
-      purchaseDateFormatOk: /^\\d{4}-\\d{2}-\\d{2}$/.test(payload.purchaseDate || ''),
+      purchaseDateFormatOk: /^\d{4}-\d{2}-\d{2}$/.test(payload.purchaseDate || ''),
       currency: payload.currency,
       lineItemsCount: lineItems.length,
       lineItemsHaveDescriptions: lineItems.every((item) => typeof item.description === 'string' && item.description.trim().length > 0),
