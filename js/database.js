@@ -109,7 +109,11 @@ export function validateAttachmentFile(file) {
 }
 
 function auditPayload(actor, { action, targetId, targetLabel, summary }) {
-  return stripUndefined({
+  // Do not pass FieldValue.serverTimestamp() through stripUndefined().
+  // FieldValue is a special Firebase sentinel, not a plain object; recursively
+  // copying it can turn it into an empty map and Firestore Rules then reject
+  // createdAt because it is not a timestamp.
+  return {
     action,
     actorId: actor.uid,
     actorRole: actor.role,
@@ -118,7 +122,7 @@ function auditPayload(actor, { action, targetId, targetLabel, summary }) {
     targetLabel: cleanString(targetLabel, 120),
     summary: cleanString(summary, 700),
     createdAt: serverTimestamp(),
-  });
+  };
 }
 
 function prepareOcrFields(draft) {
