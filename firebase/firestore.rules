@@ -205,13 +205,13 @@ service cloud.firestore {
     // payments/{paymentId}
     // -----------------------------------------------------------------------
     // A payment records money a member handed to the project fund (cash,
-    // transfer, InstaPay, wallet…). Members submit for their own seat; an
-    // administrator may record a payment on behalf of a selected active member.
+    // transfer, InstaPay, wallet…). Members create pending records for
+    // themselves only; only an administrator can verify or reject them.
     match /payments/{paymentId} {
 
       function requiredKeys() {
-        return ['memberId', 'recordedBy', 'amount', 'paymentMethod', 'paymentDate',
-                'proofPath', 'status', 'createdAt'];
+        return ['memberId', 'recordedBy', 'amount', 'paymentMethod', 'paymentDate', 'proofPath',
+                'status', 'createdAt'];
       }
 
       allow read: if isActive();
@@ -237,7 +237,7 @@ service cloud.firestore {
         && request.resource.data.proofPath is string
         && (request.resource.data.proofPath == ''
           || request.resource.data.proofPath.matches(
-               '^proofs/' + request.resource.data.memberId + '/' + paymentId + '/[A-Za-z0-9._-]+[.](jpg|jpeg|png|webp)))
+               '^proofs/' + request.resource.data.memberId + '/' + paymentId + '/[A-Za-z0-9._-]+[.](jpg|jpeg|png|webp)$'))
         && request.resource.data.status == 'pending'
         && request.resource.data.createdAt == request.time;
 
@@ -390,236 +390,8 @@ service cloud.firestore {
           );
       }
 
-      // Administrators log their own expense submissions and payments recorded
-      // on behalf of members, as well as reviews, adjustments, and settings.
-      function adminAuditValid() {
-        return isAdmin()
-          && request.resource.data.actorRole == 'admin'
-          && (
-            (request.resource.data.action == 'expense.submitted'
-              && logId == 'expense_' + request.resource.data.targetId + '_submitted'
-              && existsAfter(/databases/$(database)/documents/expenses/$(request.resource.data.targetId))
-              && getAfter(/databases/$(database)/documents/expenses/$(request.resource.data.targetId)).data.createdBy == request.auth.uid
-              && getAfter(/databases/$(database)/documents/expenses/$(request.resource.data.targetId)).data.status == 'pending')
-            || (request.resource.data.action == 'payment.submitted'
-              && logId == 'payment_' + request.resource.data.targetId + '_submitted'
-              && existsAfter(/databases/$(database)/documents/payments/$(request.resource.data.targetId))
-              && getAfter(/databases/$(database)/documents/payments/$(request.resource.data.targetId)).data.recordedBy == request.auth.uid
-              && getAfter(/databases/$(database)/documents/payments/$(request.resource.data.targetId)).data.status == 'pending')
-            || (request.resource.data.action == 'expense.approved'
-              && logId == 'expense_' + request.resource.data.targetId + '_approved'
-              && exists(/databases/$(database)/documents/expenses/$(request.resource.data.targetId))
-              && get(/databases/$(database)/documents/expenses/$(request.resource.data.targetId)).data.status == 'pending')
-            || (request.resource.data.action == 'expense.rejected'
-              && logId == 'expense_' + request.resource.data.targetId + '_rejected'
-              && exists(/databases/$(database)/documents/expenses/$(request.resource.data.targetId))
-              && get(/databases/$(database)/documents/expenses/$(request.resource.data.targetId)).data.status == 'pending')
-            || (request.resource.data.action == 'payment.verified'
-              && logId == 'payment_' + request.resource.data.targetId + '_verified'
-              && exists(/databases/$(database)/documents/payments/$(request.resource.data.targetId))
-              && get(/databases/$(database)/documents/payments/$(request.resource.data.targetId)).data.status == 'pending')
-            || (request.resource.data.action == 'payment.rejected'
-              && logId == 'payment_' + request.resource.data.targetId + '_rejected'
-              && exists(/databases/$(database)/documents/payments/$(request.resource.data.targetId))
-              && get(/databases/$(database)/documents/payments/$(request.resource.data.targetId)).data.status == 'pending')
-            || (request.resource.data.action == 'adjustment.created')
-            || (request.resource.data.action == 'member.updated'
-              && exists(userPath(request.resource.data.targetId)))
-            || (request.resource.data.action == 'settings.updated'
-              && request.resource.data.targetId == 'global')
-          );
-      }
-
-      allow read: if isAdmin();
-
-      allow create: if auditBaseValid() && (memberAuditValid() || adminAuditValid());
-
-      allow update, delete: if false;
-    }
-
-    // -----------------------------------------------------------------------
-    // projectSettings/{settingsId}
-    // -----------------------------------------------------------------------
-    // Only the single 'global' document is used. Every active user may read
-    // it; only an administrator may create or update it, and the fixed
-    // team size (10 seats) and currency (EGP) can never be changed.
-    // -----------------------------------------------------------------------
-    match /projectSettings/{settingsId} {
-      allow read: if isActive() && settingsId == 'global';
-
-      allow create, update: if isAdmin()
-        && settingsId == 'global'
-        && request.resource.data.keys().hasAll(['teamSize', 'currency', 'projectName', 'updatedAt', 'updatedBy'])
-        && request.resource.data.keys().hasOnly(['teamSize', 'currency', 'projectName', 'updatedAt', 'updatedBy'])
-        && request.resource.data.teamSize == 10
-        && request.resource.data.currency == 'EGP'
-        && request.resource.data.projectName is string
-        && request.resource.data.projectName.size() >= 2
-        && request.resource.data.projectName.size() <= 80
-        && request.resource.data.updatedAt == request.time
-        && request.resource.data.updatedBy == request.auth.uid;
-
-      allow delete: if false;
-    }
-
-    // Everything not explicitly matched above is denied by default.
-  }
-}
-))
-        && request.resource.data.status == 'pending'
-        && request.resource.data.createdAt == request.time;
-
-      allow update: if isAdmin()
-        && resource.data.status == 'pending'
-        && changedKeys().hasOnly(['status', 'reviewedBy', 'reviewedAt', 'updatedAt', 'reviewNote'])
-        && request.resource.data.keys().hasAll(['status', 'reviewedBy', 'reviewedAt', 'updatedAt', 'reviewNote'])
-        && request.resource.data.status in ['verified', 'rejected']
-        && request.resource.data.reviewedBy == request.auth.uid
-        && request.resource.data.reviewedAt == request.time
-        && request.resource.data.updatedAt == request.time
-        && request.resource.data.reviewNote is string
-        && request.resource.data.reviewNote.size() <= 500
-        && (request.resource.data.status == 'verified' || request.resource.data.reviewNote.size() >= 3);
-
-      allow delete: if false;
-    }
-
-    // -----------------------------------------------------------------------
-    // adjustments/{adjustmentId}
-    // -----------------------------------------------------------------------
-    // Append-only corrections posted by an administrator. Nothing here is
-    // ever updated or deleted: a mistake is fixed with a reversal record.
-    //
-    //  kind  | type allowed                                   | target/reversal
-    //  ------+------------------------------------------------+-----------------
-    //  manual| manual_credit only                             | none
-    //  corr. | personal_expense, shared_expense, payment      | must not reverse
-    //  rever.| same type/member/target/flags as the original, | must reference the
-    //        | opposite amount                                | original (non-reversal)
-    // -----------------------------------------------------------------------
-    match /adjustments/{adjustmentId} {
-
-      function typeMatchesFlags(type, projectTotal, memberCredit) {
-        return (type == 'personal_expense' && projectTotal == true && memberCredit == true)
-          || (type == 'shared_expense' && projectTotal == true && memberCredit == false)
-          || (type == 'payment' && projectTotal == false && memberCredit == true)
-          || (type == 'manual_credit' && projectTotal == false && memberCredit == true);
-      }
-
-      function reversalMirrorsOriginal() {
-        let original = get(/databases/$(database)/documents/adjustments/$(request.resource.data.reversesAdjustmentId)).data;
-        let incoming = request.resource.data;
-        return original.kind != 'reversal'
-          && incoming.memberId == original.memberId
-          && incoming.type == original.type
-          && incoming.amount == -original.amount
-          && incoming.targetId == original.targetId
-          && incoming.affectsProjectTotal == original.affectsProjectTotal
-          && incoming.affectsMemberCredit == original.affectsMemberCredit;
-      }
-
-      allow read: if isActive();
-
-      allow create: if isAdmin()
-        && request.resource.data.keys().hasAll(['memberId', 'type', 'kind', 'amount',
-              'affectsProjectTotal', 'affectsMemberCredit', 'reason', 'targetId',
-              'reversesAdjustmentId', 'createdBy', 'createdAt'])
-        && request.resource.data.keys().hasOnly(['memberId', 'type', 'kind', 'amount',
-              'affectsProjectTotal', 'affectsMemberCredit', 'reason', 'targetId',
-              'reversesAdjustmentId', 'createdBy', 'createdAt'])
-        && request.resource.data.createdBy == request.auth.uid
-        && request.resource.data.createdAt == request.time
-        && request.resource.data.memberId is string
-        && exists(userPath(request.resource.data.memberId))
-        && get(userPath(request.resource.data.memberId)).data.role == 'member'
-        && request.resource.data.type in ['personal_expense', 'shared_expense', 'payment', 'manual_credit']
-        && request.resource.data.affectsProjectTotal is bool
-        && request.resource.data.affectsMemberCredit is bool
-        && typeMatchesFlags(request.resource.data.type,
-              request.resource.data.affectsProjectTotal, request.resource.data.affectsMemberCredit)
-        && request.resource.data.kind in ['correction', 'reversal', 'manual']
-        && request.resource.data.amount is int
-        && request.resource.data.amount != 0
-        && request.resource.data.amount > -9000000000001
-        && request.resource.data.amount < 9000000000001
-        && request.resource.data.reason is string
-        && request.resource.data.reason.size() >= 5
-        && request.resource.data.reason.size() <= 500
-        && request.resource.data.targetId is string
-        && request.resource.data.targetId.size() <= 128
-        && request.resource.data.reversesAdjustmentId is string
-        && request.resource.data.reversesAdjustmentId.size() <= 128
-        && (
-          (request.resource.data.kind == 'manual'
-            && request.resource.data.type == 'manual_credit'
-            && request.resource.data.targetId == ''
-            && request.resource.data.reversesAdjustmentId == '')
-          || (request.resource.data.kind == 'correction'
-            && request.resource.data.type in ['personal_expense', 'shared_expense', 'payment']
-            && request.resource.data.reversesAdjustmentId == '')
-          || (request.resource.data.kind == 'reversal'
-            && request.resource.data.reversesAdjustmentId != ''
-            && exists(/databases/$(database)/documents/adjustments/$(request.resource.data.reversesAdjustmentId))
-            && reversalMirrorsOriginal())
-        );
-
-      allow update, delete: if false;
-    }
-
-    // -----------------------------------------------------------------------
-    // auditLogs/{logId}
-    // -----------------------------------------------------------------------
-    // Append-only. Administrators read; active members only create submission
-    // entries; administrators create review, adjustment, member and settings
-    // entries. actorId/actorRole must match the authenticated caller.
-    //
-    // Deterministic IDs written by the app:
-    //   expense_{expenseId}_submitted | payment_{paymentId}_submitted
-    //   expense_{expenseId}_approved  | expense_{expenseId}_rejected
-    //   payment_{paymentId}_verified  | payment_{paymentId}_rejected
-    //   adjustment_{adjustmentId}_created
-    // -----------------------------------------------------------------------
-    match /auditLogs/{logId} {
-
-      function auditKeys() {
-        return ['action', 'actorId', 'actorRole', 'actorName', 'targetId',
-                'targetLabel', 'summary', 'createdAt'];
-      }
-
-      function auditBaseValid() {
-        return isActive()
-          && request.resource.data.keys().hasAll(auditKeys())
-          && request.resource.data.keys().hasOnly(auditKeys())
-          && request.resource.data.actorId == request.auth.uid
-          && request.resource.data.actorName is string
-          && request.resource.data.actorName.size() >= 1
-          && request.resource.data.actorName.size() <= 80
-          && request.resource.data.targetId is string
-          && request.resource.data.targetId.size() >= 1
-          && request.resource.data.targetId.size() <= 128
-          && request.resource.data.targetLabel is string
-          && request.resource.data.targetLabel.size() <= 120
-          && request.resource.data.summary is string
-          && request.resource.data.summary.size() >= 1
-          && request.resource.data.summary.size() <= 700
-          && request.resource.data.createdAt == request.time;
-      }
-
-      // Members may only log their own expense/payment submissions, using the
-      // deterministic document IDs the app writes in the same batch.
-      function memberAuditValid() {
-        return isMember()
-          && request.resource.data.actorRole == 'member'
-          && (
-            (request.resource.data.action == 'expense.submitted'
-              && logId == 'expense_' + request.resource.data.targetId + '_submitted')
-            || (request.resource.data.action == 'payment.submitted'
-              && logId == 'payment_' + request.resource.data.targetId + '_submitted')
-          );
-      }
-
-      // Administrators log their own expense submissions and payments recorded
-      // on behalf of members, as well as reviews, adjustments, and settings.
+      // Administrators log reviews of PENDING records, appended adjustments,
+      // member-record edits, and project renames.
       function adminAuditValid() {
         return isAdmin()
           && request.resource.data.actorRole == 'admin'
