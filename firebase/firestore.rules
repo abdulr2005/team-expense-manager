@@ -341,8 +341,9 @@ service cloud.firestore {
     // -----------------------------------------------------------------------
     // auditLogs/{logId}
     // -----------------------------------------------------------------------
-    // Append-only. Administrators read; active members only create submission
-    // entries; administrators create review, adjustment, member and settings
+    // Append-only. Administrators read. Members create their own submissions;
+    // administrators create their own expense submissions, record payments on
+    // behalf of active member seats, and create review/adjustment/member/settings
     // entries. actorId/actorRole must match the authenticated caller.
     //
     // Deterministic IDs written by the app:
