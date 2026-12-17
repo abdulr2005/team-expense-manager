@@ -340,9 +340,12 @@ test('calculateFinancials distributes rounding piastres and handles an incomplet
   assert.equal(partial.activeMemberCount, 8);
 });
 
-test('administrator personal advances are tracked separately from the ten member seats', () => {
-  const admin = { uid: 'admin', displayName: 'Admin', role: 'admin', active: true, memberNumber: 0 };
-  const members = [admin, ...makeMembers(10)];
+test('administrator occupies one of the ten seats and receives their own share and credits', () => {
+  const admin = { uid: 'admin', displayName: 'Admin', role: 'admin', active: true, memberNumber: 1 };
+  const members = [
+    admin,
+    ...makeMembers(9).map((member) => ({ ...member, memberNumber: member.memberNumber + 1 })),
+  ];
   const expenses = [
     { status: 'approved', totalAmount: 12500, paymentSource: 'personal', createdBy: 'admin' },
     { status: 'approved', totalAmount: 7500, paymentSource: 'shared', createdBy: 'admin' },
@@ -351,23 +354,40 @@ test('administrator personal advances are tracked separately from the ten member
   ];
 
   const f = calculateFinancials({ expenses, payments: [], adjustments: [], members });
+  const adminRow = f.memberRows.find((row) => row.memberId === 'admin');
+  const firstMemberRow = f.memberRows.find((row) => row.memberId === 'm1');
 
-  assert.equal(f.adminPersonalAdvances, 12500);
-  assert.equal(f.totalPersonalAdvances, 15500);
   assert.equal(f.memberRows.length, 10);
-  assert.equal(f.memberRows.some((row) => row.memberId === 'admin'), false);
-  assert.equal(f.memberRows.find((row) => row.memberId === 'm1').advances, 3000);
+  assert.equal(f.memberSeatCount, 10);
+  assert.equal(f.activeMemberCount, 10);
+  assert.equal(f.rosterComplete, true);
+  assert.equal(f.unassignedShare, 0);
+  assert.equal(f.totalPersonalAdvances, 15500);
+
+  assert.equal(adminRow.memberNumber, 1);
+  assert.equal(adminRow.share, 2300);
+  assert.equal(adminRow.advances, 12500);
+  assert.equal(adminRow.credits, 12500);
+  assert.equal(adminRow.balance, -10200);
+  assert.equal(adminRow.status, 'reimbursement');
+
+  assert.equal(firstMemberRow.memberNumber, 2);
+  assert.equal(firstMemberRow.share, 2300);
+  assert.equal(firstMemberRow.advances, 3000);
+  assert.equal(firstMemberRow.balance, -700);
+  assert.equal(f.reconciliationOk, true);
 });
 
-test('calculateFinancials excludes admins from member rows and sorts by memberNumber', () => {
+test('calculateFinancials sorts administrator and member accounts together by assigned seat', () => {
+  const admin = { uid: 'admin', displayName: 'Admin', role: 'admin', active: true, memberNumber: 1 };
   const members = [
-    { uid: 'admin', displayName: 'Admin', role: 'admin', active: true, memberNumber: 0 },
-    ...makeMembers(10).reverse(),
+    ...makeMembers(9).reverse().map((member) => ({ ...member, memberNumber: member.memberNumber + 1 })),
+    admin,
   ];
   const f = calculateFinancials({ expenses: [], payments: [], adjustments: [], members });
   assert.equal(f.memberRows.length, 10);
-  assert.deepEqual(f.memberRows.map((r) => r.memberNumber), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-  assert.equal(f.memberRows.some((r) => r.memberId === 'admin'), false);
+  assert.deepEqual(f.memberRows.map((row) => row.memberNumber), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.equal(f.memberRows[0].memberId, 'admin');
 });
 
 test('balanceStatus maps signs to labels', () => {
