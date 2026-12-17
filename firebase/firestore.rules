@@ -56,13 +56,16 @@ service cloud.firestore {
     }
 
     // A financial seat can belong to a normal member or to the administrator.
-    function isAssignedSeat(uid) {
+    function hasFinancialSeat(uid) {
       return exists(userPath(uid))
-        && get(userPath(uid)).data.active == true
         && get(userPath(uid)).data.role in ['admin', 'member']
         && get(userPath(uid)).data.memberNumber is int
         && get(userPath(uid)).data.memberNumber >= 1
         && get(userPath(uid)).data.memberNumber <= 10;
+    }
+
+    function isAssignedSeat(uid) {
+      return hasFinancialSeat(uid) && get(userPath(uid)).data.active == true;
     }
 
     function changedKeys() {
@@ -99,6 +102,17 @@ service cloud.firestore {
         && userId == request.auth.uid
         && changedKeys().hasOnly(['displayName', 'updatedAt'])
         && isDisplayName(request.resource.data.displayName)
+        && request.resource.data.updatedAt == request.time;
+
+      // The administrator may assign or change their own financial seat,
+      // but cannot change role, email, active status, or other account fields.
+      allow update: if isAdmin()
+        && userId == request.auth.uid
+        && changedKeys().hasOnly(['displayName', 'memberNumber', 'updatedAt'])
+        && isDisplayName(request.resource.data.displayName)
+        && request.resource.data.memberNumber is int
+        && request.resource.data.memberNumber >= 1
+        && request.resource.data.memberNumber <= 10
         && request.resource.data.updatedAt == request.time;
 
       // Administrator member management (never on their own account, and
@@ -314,8 +328,7 @@ service cloud.firestore {
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.createdAt == request.time
         && request.resource.data.memberId is string
-        && exists(userPath(request.resource.data.memberId))
-        && get(userPath(request.resource.data.memberId)).data.role == 'member'
+        && hasFinancialSeat(request.resource.data.memberId)
         && request.resource.data.type in ['personal_expense', 'shared_expense', 'payment', 'manual_credit']
         && request.resource.data.affectsProjectTotal is bool
         && request.resource.data.affectsMemberCredit is bool
