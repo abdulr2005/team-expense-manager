@@ -326,6 +326,13 @@ export async function submitExpense(actor, draft, receiptFile, handlers = {}) {
     batch.set(auditRef, audit);
     await batch.commit();
   } catch (error) {
+    console.error('[TeamLedger] Expense batch commit failed', {
+      code: error?.code || null,
+      message: error?.message || null,
+      name: error?.name || null,
+      customData: error?.customData || null,
+      expenseId,
+    });
     throw new Error(friendlyFirebaseError(error, 'The expense could not be saved.'));
   }
   return { id: expenseId, ...validation.sanitized, receiptPath, status: 'pending', ...(ocrFields || {}) };
