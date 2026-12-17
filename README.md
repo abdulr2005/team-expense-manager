@@ -6,13 +6,13 @@ A static, client-side **Team Expense Manager** for exactly **10 team members + 1
 
 ## ✨ Features
 
-- **Role-based access**: Admin (full oversight, reviews, member management, reports, audit) vs Member (dashboard, expenses, payments, invoice scan, profile).
+- **Role-based access**: Admin (dashboard, expense submission with receipts/OCR, recording payments on behalf of a selected member, reviews, member management, reports, audit) and Member (dashboard, own expenses/payments, invoice scan, profile).
 - **Integer-piastre financial engine**: All amounts in EGP piastres (1 EGP = 100 piastres). Equal split among 10 member seats with first `total % 10` seats receiving +1 piastre.
 - **OCR invoice scanning**: Camera capture or JPG/PNG/WEBP upload → Tesseract.js (English + Arabic) → structured extraction (store, invoice number, date, line items, totals) → **mandatory human verification** with arithmetic validation (`qty × unit = lineTotal`, `Σlines = subtotal`, `subtotal + tax − discount = total`).
 - **Immutable financial records**: Approved expenses/verified payments are never edited. Corrections/reversals append `adjustments` documents. Audit log is append-only.
 - **Real-time dashboards**: KPI cards, member balance table, recent transactions, approval notifications via Firestore `onSnapshot` listeners.
 - **Professional responsive UI**: Sidebar navigation, summary cards, responsive tables, modals, invoice preview, OCR progress, status badges.
-- **Security-first**: Server-enforced Firestore + Storage rules; active membership required; members create only own pending submissions; only admins review; no deletes; receipts/proofs private to owner + admin.
+- **Security-first**: Server-enforced Firestore + Storage rules; active membership required; members create their own pending submissions; administrators may submit their own expenses and record payments for active member seats; administrators review submissions; no deletes; receipts/proofs private to the owner and administrators.
 - **Zero build step**: Runs directly from `file://` or any static host (GitHub Pages, Netlify, Vercel, Firebase Hosting).
 
 ---
