@@ -135,13 +135,13 @@ Active members **and the administrator** may create `status: 'pending'` expenses
 
 ## 4. Payments — Seat-Credited Pending Records, Admin-Only Verification
 
-Members submit `status: 'pending'` payments for **their own seat only** with positive integer `amount`, allowed `paymentMethod`, optional proof in the credited seat's folder. Administrators may record a payment for an active member seat or their own administrator seat, always stamping `recordedBy`. Admins verify/reject **once**.
+Every participant, including the administrator, submits `status: 'pending'` payments for **their own UID/seat only** with positive integer `amount`, allowed `paymentMethod`, and optional proof in their own folder. The payment form has no recipient selector. Administrators verify/reject submissions from the approvals workflow.
 
 | # | Rule Area | Test | Expected |
 |---|-----------|------|----------|
 | 4.1 | Payments | Member creates valid pending payment | **ALLOW** |
 | 4.2 | Payments | Member creates payment with proof in own folder | **ALLOW** |
-| 4.3 | Payments | Admin records a payment for an active member seat | **ALLOW** |
+| 4.3 | Payments | Admin creates a payment for another member's seat | **DENY** |
 | 4.4 | Payments | Member creates payment for another member | **DENY** |
 | 4.5 | Payments | Member creates zero `amount` | **DENY** |
 | 4.6 | Payments | Member creates negative `amount` | **DENY** |
@@ -158,19 +158,20 @@ Members submit `status: 'pending'` payments for **their own seat only** with pos
 | 4.17 | Payments | Admin rejects without `reviewNote` | **DENY** |
 | 4.18 | Payments | Admin rejects with valid `reviewNote` | **ALLOW** |
 | 4.19 | Payments | `createdAt` must be `serverTimestamp()` | **DENY** if client-set |
-| 4.20 | Payments | Admin records a payment for their own administrator seat | **ALLOW** |
+| 4.20 | Payments | Admin submits a payment for their own assigned seat (`memberId == auth.uid`) | **ALLOW** |
 | 4.21 | Payments | Admin records a payment for another administrator's seat | **DENY** |
 | 4.22 | Payments | Admin records a payment for an inactive member | **DENY** |
 | 4.23 | Payments | Admin records a payment for a member with no seat (`memberNumber` missing/0) | **DENY** |
 | 4.24 | Payments | Member sets `recordedBy` to a different uid | **DENY** |
 | 4.25 | Payments | Member sets `memberId` to their own uid but `recordedBy` to an administrator | **DENY** |
-| 4.26 | Payments | Admin records a payment with `proofPath` under the credited seat's folder | **ALLOW** |
-| 4.27 | Payments | Admin records a payment with `proofPath` under a different member's folder | **DENY** |
+| 4.26 | Payments | Admin submits their own payment with `proofPath` under their own UID folder | **ALLOW** |
+| 4.27 | Payments | Admin submits a payment with `memberId` or `proofPath` under another member's UID | **DENY** |
 
 > **App-layer only:**
 > - `paymentDate` not in the future (validated in `js/payments.js`).
 > - `proofPath` format validated in `js/database.js` (credited seat folder + paymentId segment).
-> - **The payment amount must equal the system-calculated Remaining Amount Due** (validated in `js/calculations.js` `validatePaymentAmount` + re-checked in `js/database.js` `submitPayment` before writing). Manual amount entry is disabled in the form and the read-only field is not trusted.
+> - **Every payment must target the signed-in UID** (`memberId == request.auth.uid`) and is re-derived from the authenticated actor in `js/database.js`; members and administrators cannot select another person.
+- **The payment amount must equal the system-calculated Remaining Amount Due** (validated in `js/calculations.js` `validatePaymentAmount` + re-checked in `js/database.js` `submitPayment` before writing). Manual amount entry is disabled in the form and the read-only field is not trusted.
 > - **A seat with a payment already awaiting verification cannot submit another payment** (same validation path), so verified payments can never exceed the amount due.
 > - Firestore Rules cannot aggregate collection totals, so these two constraints are enforced client-side and by the administrator's verification step. See README "Limitations" for the smallest server-side upgrade path (a Cloud Function that recomputes the due before writing or verifying).
 
@@ -275,7 +276,7 @@ Only `projectSettings/global` exists. Fields: `teamSize: 10`, `currency: 'EGP'`,
 Paths: `receipts/{ownerId}/{expenseId}/{fileName}`, `proofs/{ownerId}/{paymentId}/{fileName}`.  
 Rules:
 - Receipts: `allow create: if resource == null && isActive() && request.auth.uid == ownerId && isAllowedImage()` — any active account (member or administrator) uploads receipts into its own folder only.
-- Proofs: `allow create` for the member themself, or for an administrator when `ownerId` is an active member seat or the administrator's own active seat — `resource == null` prevents overwriting reviewed files.
+- Proofs: `allow create` only when `request.auth.uid == ownerId` and that same UID holds an active financial seat — admins and members upload proof only for their own payments. `resource == null` prevents overwriting reviewed files.
 - `allow read: if canRead(ownerId)` — owner or admin, requires active `users/{ownerId}`.
 - `allow update, delete: if false` — immutable.
 - `isAllowedImage()` → `image/jpeg|png|webp`, size ≤ 10 MB.
@@ -313,7 +314,7 @@ Rules:
 | 8.29 | Storage | Inactive member uploads receipt | **DENY** |
 | 8.30 | Storage | Signed-in user without `users/{uid}` uploads receipt | **DENY** |
 | 8.31 | Storage | Deactivated member cannot upload/read | **DENY** |
-| 8.32 | Storage | Admin uploads payment proof into an active member seat's folder | **ALLOW** |
+| 8.32 | Storage | Admin uploads payment proof into an active member seat's folder | **DENY** |
 | 8.33 | Storage | Admin uploads payment proof into their own active seat's folder | **ALLOW** |
 | 8.34 | Storage | Admin uploads payment proof into another administrator's folder | **DENY** |
 | 8.35 | Storage | Admin uploads payment proof for a member without a seat (`memberNumber` missing/0) | **DENY** |

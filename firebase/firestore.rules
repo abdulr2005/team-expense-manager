@@ -234,11 +234,10 @@ service cloud.firestore {
     // -----------------------------------------------------------------------
     // payments/{paymentId}
     // -----------------------------------------------------------------------
-    // A payment records money a member handed to the project fund (cash,
-    // transfer, InstaPay, wallet…). Members create pending records for
-    // themselves only; administrators can record a payment for an active
-    // member seat or their own administrator seat (recordedBy). Only an
-    // administrator can verify or reject them.
+    // A payment records money a participant handed to the project fund
+    // (cash, transfer, InstaPay, wallet…). Every participant creates a
+    // pending record for their own seat only; only an administrator can
+    // verify or reject it.
     //
     // NOTE (enforcement boundary): the "amount must equal the system-calculated
     // remaining amount due" and "no second payment while one is pending" rules
@@ -257,22 +256,14 @@ service cloud.firestore {
 
       allow read: if isActive();
 
-      // Members submit payments for their own seat. Administrators may record
-      // a payment received from an active member and credit that member's seat.
+      // Every participant, including the administrator, submits a payment
+      // for their own seat. Administrator verification remains a separate action.
       allow create: if isActive()
         && request.resource.data.keys().hasAll(requiredKeys())
         && request.resource.data.keys().hasOnly(requiredKeys())
-        && request.resource.data.memberId is string
+        && request.resource.data.memberId == request.auth.uid
         && request.resource.data.recordedBy == request.auth.uid
-        && (
-          (isMember() && request.resource.data.memberId == request.auth.uid)
-          || (isAdmin()
-            && isAssignedSeat(request.resource.data.memberId)
-            && (
-              get(userPath(request.resource.data.memberId)).data.role == 'member'
-              || request.resource.data.memberId == request.auth.uid
-            ))
-        )
+        && isAssignedSeat(request.auth.uid)
         && request.resource.data.amount is int
         && request.resource.data.amount > 0
         && request.resource.data.paymentMethod in ['cash', 'bank_transfer', 'instapay', 'mobile_wallet', 'other']
