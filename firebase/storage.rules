@@ -74,20 +74,13 @@ service firebase.storage {
       allow update, delete: if false;
     }
 
-    // Payment proofs
+    // Payment proofs: every participant uploads proof only for their own seat.
     match /proofs/{ownerId}/{paymentId}/{fileName} {
       allow read: if canRead(ownerId);
       allow create: if resource == null
         && isActive()
-        && (
-          (isMember() && request.auth.uid == ownerId)
-          || (isAdmin()
-            && isAssignedSeat(ownerId)
-            && (
-              firestore.get(userDocPath(ownerId)).data.role == 'member'
-              || ownerId == request.auth.uid
-            ))
-        )
+        && request.auth.uid == ownerId
+        && isAssignedSeat(request.auth.uid)
         && isAllowedImage();
       allow update, delete: if false;
     }
