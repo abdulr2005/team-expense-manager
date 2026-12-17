@@ -450,8 +450,9 @@ export async function submitPayment(actor, draft, proofFile, handlers = {}) {
   if (!['member', 'admin'].includes(actor.role)) {
     throw new Error('Only active team members and administrators can record payments.');
   }
-  const memberId = actor.role === 'member' ? actor.uid : String(draft?.memberId ?? '').trim();
-  if (!memberId) throw new Error('Choose the team member whose payment is being recorded.');
+  // Payments always belong to the authenticated account. Never trust a
+  // client-supplied memberId, including when the actor is an administrator.
+  const memberId = actor.uid;
 
   // Load the credited seat and the ledger before writing anything. The amount
   // is re-derived here from approved expenses, verified payments, advances,
@@ -480,13 +481,15 @@ export async function submitPayment(actor, draft, proofFile, handlers = {}) {
     && target.memberNumber >= 1
     && target.memberNumber <= 10;
   const isAllowedTarget = Boolean(target)
+    && target.uid === actor.uid
     && target.active === true
     && hasSeat
-    && (target.role === 'member' || (target.role === 'admin' && memberId === actor.uid));
+    && target.role === actor.role
+    && ['member', 'admin'].includes(target.role);
   if (!isAllowedTarget) {
     throw new Error(
       actor.role === 'admin'
-        ? 'Choose an active team member seat, or your own administrator seat, to credit with this payment.'
+        ? 'Your administrator account must be assigned one of the ten financial seats before you can submit your own payment. Open Members and assign your own seat number.'
         : 'Your account does not hold one of the ten financial seats. Ask an administrator to assign your seat.'
     );
   }
@@ -522,14 +525,11 @@ export async function submitPayment(actor, draft, proofFile, handlers = {}) {
     status: 'pending',
     createdAt: serverTimestamp(),
   };
-  const targetName = cleanString(target.displayName || target.email || 'the selected seat', 80);
   const audit = auditPayload(actor, {
     action: 'payment.submitted',
     targetId: paymentId,
     targetLabel: methodLabel,
-    summary: actor.uid === memberId
-      ? `Submitted a ${methodLabel} payment of ${formatPiastres(validation.sanitized.amount)}.`
-      : `Recorded a ${methodLabel} payment of ${formatPiastres(validation.sanitized.amount)} for ${targetName}.`,
+    summary: `Submitted a ${methodLabel} payment of ${formatPiastres(validation.sanitized.amount)} for their own seat.`,
   });
 
   try {
