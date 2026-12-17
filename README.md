@@ -1,12 +1,12 @@
 # TeamLedger — Team Expense Manager
 
-A static, client-side **Team Expense Manager** for exactly **10 team members + 1 administrator**, built with **HTML5, CSS3, vanilla JavaScript (ES modules)**, **Firebase Web SDK** (Auth, Firestore, Storage), **Firebase Security Rules**, and **Tesseract.js** for OCR. Deployable on **GitHub Pages** — no backend server required.
+A static, client-side **Team Expense Manager** for exactly **10 financial seats: 1 administrator + 9 members**, built with **HTML5, CSS3, vanilla JavaScript (ES modules)**, **Firebase Web SDK** (Auth, Firestore, Storage), **Firebase Security Rules**, and **Tesseract.js** for OCR. Deployable on **GitHub Pages** — no backend server required.
 
 ---
 
 ## ✨ Features
 
-- **Role-based access**: Admin (dashboard, expense submission with receipts/OCR, recording payments on behalf of a selected member, reviews, member management, reports, audit) and Member (dashboard, own expenses/payments, invoice scan, profile).
+- **Role-based access**: The administrator keeps elevated management and approval permissions while also occupying one of the ten financial seats; the other nine seats belong to members. Both roles can submit expenses and use member financial workflows.
 - **Integer-piastre financial engine**: All amounts in EGP piastres (1 EGP = 100 piastres). Equal split among 10 member seats with first `total % 10` seats receiving +1 piastre.
 - **OCR invoice scanning**: Camera capture or JPG/PNG/WEBP upload → Tesseract.js (English + Arabic) → structured extraction (store, invoice number, date, line items, totals) → **mandatory human verification** with arithmetic validation (`qty × unit = lineTotal`, `Σlines = subtotal`, `subtotal + tax − discount = total`).
 - **Immutable financial records**: Approved expenses/verified payments are never edited. Corrections/reversals append `adjustments` documents. Audit log is append-only.
@@ -90,9 +90,9 @@ All amounts are **integer piastres** (1 EGP = 100 piastres). No floating-point m
 ### Reconciliation Invariants
 
 - `Total Project Expenses = Σ Approved Expenses + Project-level Adjustments`
-- `Admin Reimbursement Due = Σ Approved Personal Expenses created by the administrator`
-- `Member Credits = Verified Payments + Approved Personal Expenses created by that member + Member Credit Adjustments`
-- `Σ Remaining Member Balances = Total Project Expenses − Σ Member Credits`
+- `Seat Holder Credits = Verified Payments + Approved Personal Expenses created by that seat holder + Seat Credit Adjustments`
+- `Σ Remaining Seat Balances = Total Project Expenses − Σ Seat Holder Credits`
+- The administrator's personally paid purchases are included in the administrator's own seat credit, not in a separate off-ledger balance.
 
 All verified in `js/calculations.js` → `calculateFinancials()` returning `{ reconciliationOk, unassignedShare, rosterComplete, activeMemberCount, memberSeatCount }`.
 
@@ -104,10 +104,10 @@ All verified in `js/calculations.js` → `calculateFinancials()` returning `{ re
 
 | Collection | Create | Read | Update | Delete |
 |------------|--------|------|--------|--------|
-| `users/{uid}` | ❌ (provisioned in Console) | ✅ Active users | ✅ Self: `displayName`; Admin: `displayName, active, memberNumber` on members | ❌ |
+| `users/{uid}` | ❌ (provisioned in Console) | ✅ Active users | ✅ Self: `displayName`; Admin: own seat number; Admin: `displayName, active, memberNumber` on other member seats | ❌ |
 | `expenses/{id}` | ✅ Active member/admin: pending, own `createdBy`, valid math | ✅ Active users | ✅ Admin: single pending→approved/rejected + review fields | ❌ |
-| `payments/{id}` | ✅ Member: own seat; Admin: active member seat with `recordedBy` audit | ✅ Active users | ✅ Admin: single pending→verified/rejected + review fields | ❌ |
-| `adjustments/{id}` | ✅ Admin only (manual/correction/reversal) | ✅ Active users | ❌ | ❌ |
+| `payments/{id}` | ✅ Member: own seat; Admin: any active member seat or their own admin seat, with `recordedBy` audit | ✅ Active users | ✅ Admin: single pending→verified/rejected + review fields | ❌ |
+| `adjustments/{id}` | ✅ Admin only for any assigned financial seat (manual/correction/reversal) | ✅ Active users | ❌ | ❌ |
 | `auditLogs/{id}` | ✅ Member submissions; Admin submissions, payment entry, reviews, adjustments, member updates, settings (deterministic IDs) | ✅ Admin only | ❌ | ❌ |
 | `projectSettings/global` | ❌ | ✅ Active users (global only) | ✅ Admin only (fixed schema) | ❌ |
 
@@ -118,7 +118,7 @@ All verified in `js/calculations.js` → `calculateFinancials()` returning `{ re
 | Path | Read | Create | Update/Delete |
 |------|------|--------|---------------|
 | `receipts/{ownerId}/{expenseId}/{fileName}` | Owner or Admin (if `users/{ownerId}.active`) | Active owner, `resource == null` (no overwrite), `image/jpeg|png|webp`, ≤10 MB | ❌ |
-| `proofs/{ownerId}/{paymentId}/{fileName}` | Owner or Admin (if `users/{ownerId}.active`) | Member self-upload or Admin for an active member seat, `resource == null`, `image/jpeg|png|webp`, ≤10 MB | ❌ |
+| `proofs/{ownerId}/{paymentId}/{fileName}` | Owner or Admin (if `users/{ownerId}.active`) | Member self-upload or Admin for an active member seat / own active admin seat, `resource == null`, `image/jpeg|png|webp`, ≤10 MB | ❌ |
 | Other paths | ❌ | ❌ | ❌ |
 
 ---
@@ -140,14 +140,14 @@ All verified in `js/calculations.js` → `calculateFinancials()` returning `{ re
 1. **Authentication** → **Sign-in method** → **Email/Password** → **Enable**
 2. **Authentication** → **Settings** → **Authorized domains** → add `your-username.github.io` (for GitHub Pages)
 
-### 3. Provision Users (Admin + 10 Members)
+### 3. Provision Users (10 Seats Total)
 
-In **Authentication** → **Users**, create **11 accounts** with Email/Password:
+In **Authentication** → **Users**, create **10 accounts** with Email/Password: one administrator and nine members.
 
-| # | Email | Role | Notes |
+| Seat # | Email | Role | Notes |
 |---|-------|------|-------|
-| 1 | `admin@yourdomain.com` | Admin | First admin |
-| 2–11 | `member1@...` … `member10@...` | Member | Exactly 10 members |
+| 1 | `admin@yourdomain.com` | Admin | Administrator also occupies seat 1 |
+| 2–10 | `member1@...` … `member9@...` | Member | Nine remaining seats |
 
 Copy each generated **UID** — you need them for step 5.
 
@@ -158,7 +158,7 @@ Copy each generated **UID** — you need them for step 5.
 
 ### 5. Create `users/{uid}` Documents
 
-In **Firestore** → **Data**, create collection `users` with **11 documents** (ID = UID from step 3):
+In **Firestore** → **Data**, create collection `users` with **10 documents** (ID = UID from step 3):
 
 ```json
 // Admin document
@@ -167,25 +167,26 @@ In **Firestore** → **Data**, create collection `users` with **11 documents** (
   "displayName": "Layla Hassan",
   "role": "admin",
   "active": true,
-  "memberNumber": 0,
+  "memberNumber": 1,
   "createdAt": <serverTimestamp>,
   "updatedAt": <serverTimestamp>
 }
 
-// Member documents (repeat for 10 members, memberNumber 1–10)
+// Member documents (repeat for 9 members, memberNumber 2–10)
 {
   "email": "member1@yourdomain.com",
   "displayName": "Omar Khaled",
   "role": "member",
   "active": true,
-  "memberNumber": 1,
+  "memberNumber": 2,
   "createdAt": <serverTimestamp>,
   "updatedAt": <serverTimestamp>
 }
 ```
 
-- Exactly **one admin** with `memberNumber: 0`
-- Exactly **10 members** with `memberNumber: 1` … `10` (unique)
+- Exactly **one admin** with a unique seat number from `1` to `10`
+- Exactly **nine members** filling the other seat numbers (unique)
+- Exactly **10 assigned seats total**, including the administrator
 - All `active: true`
 
 ### 6. Create `projectSettings/global`
