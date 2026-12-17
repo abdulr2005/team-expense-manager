@@ -278,8 +278,8 @@ export async function getReceiptUrl(path) {
 
 export async function submitExpense(actor, draft, receiptFile, handlers = {}) {
   assertActor(actor);
-  if (actor.role !== 'member') {
-    throw new Error('Only active team members can submit expenses. Administrators review submissions.');
+  if (!['member', 'admin'].includes(actor.role)) {
+    throw new Error('Only active team members and administrators can submit expenses.');
   }
   const validation = validateExpenseDraft(draft);
   if (!validation.valid) throw new Error(validation.errors.join(' '));
@@ -374,10 +374,18 @@ export async function reviewExpense(actor, expense, decision, note = '') {
 
 export async function submitPayment(actor, draft, proofFile, handlers = {}) {
   assertActor(actor);
-  if (actor.role !== 'member') {
-    throw new Error('Only active team members can submit payments.');
+  if (!['member', 'admin'].includes(actor.role)) {
+    throw new Error('Only active team members and administrators can record payments.');
   }
-  const validation = validatePaymentDraft({ ...draft, memberId: actor.uid });
+  const memberId = actor.role === 'member' ? actor.uid : String(draft?.memberId ?? '').trim();
+  if (!memberId) throw new Error('Choose the team member whose payment is being recorded.');
+  if (actor.role === 'admin') {
+    const memberSnapshot = await getDoc(doc(db, 'users', memberId));
+    if (!memberSnapshot.exists() || memberSnapshot.data().role !== 'member' || memberSnapshot.data().active !== true) {
+      throw new Error('Choose an active team member to credit with this payment.');
+    }
+  }
+  const validation = validatePaymentDraft({ ...draft, memberId });
   if (!validation.valid) throw new Error(validation.errors.join(' '));
   if (proofFile) validateAttachmentFile(proofFile);
 
@@ -386,7 +394,7 @@ export async function submitPayment(actor, draft, proofFile, handlers = {}) {
   let proofPath = '';
   if (proofFile) {
     const extension = EXTENSION_BY_MIME[proofFile.type] || 'jpg';
-    proofPath = `proofs/${actor.uid}/${paymentId}/proof-${Date.now()}.${extension}`;
+    proofPath = `proofs/${memberId}/${paymentId}/proof-${Date.now()}.${extension}`;
     try {
       await uploadPrivateFile(proofPath, proofFile, handlers.onProgress);
     } catch (error) {
@@ -397,7 +405,8 @@ export async function submitPayment(actor, draft, proofFile, handlers = {}) {
   const methodLabel = PAYMENT_METHODS[validation.sanitized.paymentMethod] || 'payment';
   const payload = {
     ...validation.sanitized,
-    memberId: actor.uid,
+    memberId,
+    recordedBy: actor.uid,
     proofPath,
     status: 'pending',
     createdAt: serverTimestamp(),
@@ -417,7 +426,7 @@ export async function submitPayment(actor, draft, proofFile, handlers = {}) {
   } catch (error) {
     throw new Error(friendlyFirebaseError(error, 'The payment could not be saved.'));
   }
-  return { id: paymentId, ...validation.sanitized, proofPath, status: 'pending' };
+  return { id: paymentId, ...validation.sanitized, memberId, recordedBy: actor.uid, proofPath, status: 'pending' };
 }
 
 export async function reviewPayment(actor, payment, decision, note = '') {
