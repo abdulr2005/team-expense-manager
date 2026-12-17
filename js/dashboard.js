@@ -12,14 +12,14 @@ import {
   subscribePayments,
   subscribeProjectSettings,
   subscribeUsers,
-} from './database.js';
+} from './database.js?v=seat20261217';
 import {
   ADJUSTMENT_TYPES,
   PAYMENT_METHODS,
   PAYMENT_SOURCES,
   calculateFinancials,
   formatPiastres,
-} from './calculations.js';
+} from './calculations.js?v=seat20261217';
 import {
   avatarHtml,
   emptyStateHtml,
