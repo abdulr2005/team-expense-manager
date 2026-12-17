@@ -726,7 +726,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function openExpenseDialog() {
-      if (!isMember) return;
+      if (!canSubmitExpenses) return;
       resetExpenseForm();
       openDialog(dialog);
       window.setTimeout(() => supplierInput?.focus(), 60);
