@@ -81,7 +81,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   if (openDialogButton) openDialogButton.hidden = !canRecordPayments;
   if (adminReviewLink) adminReviewLink.hidden = isMember;
-  if (mineWrap) mineWrap.hidden = !isMember;
+  if (mineWrap) mineWrap.hidden = false;
 
   if (tableContainer) {
     tableContainer.innerHTML = `
@@ -138,20 +138,27 @@ document.addEventListener('DOMContentLoaded', async () => {
         value: formatPiastres(sumAmounts(rejected)),
       },
     ];
-    if (isMember) {
+    if (isMember || (Number.isInteger(profile.memberNumber) && profile.memberNumber >= 1 && profile.memberNumber <= 10)) {
       tiles.push({
         tone: 'tile-blue',
         icon: 'userCheck',
         label: `My verified payments · ${mineVerified.length}`,
         value: formatPiastres(sumAmounts(mineVerified)),
       });
-    } else {
+    }
+    if (isAdmin) {
+      const seatHolders = (state.users || []).filter((user) =>
+        ['admin', 'member'].includes(user.role)
+        && Number.isInteger(user.memberNumber)
+        && user.memberNumber >= 1
+        && user.memberNumber <= 10
+      );
       const contributing = new Set(verified.map((p) => p.memberId)).size;
       tiles.push({
         tone: 'tile-blue',
         icon: 'users',
-        label: 'Members with verified payments',
-        value: `${contributing} of ${state.users?.filter((u) => u.role === 'member').length ?? 0}`,
+        label: 'Seats with verified payments',
+        value: `${contributing} of ${seatHolders.length}`,
       });
     }
 
@@ -172,7 +179,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function baseScopedPayments() {
     const all = state.payments || [];
-    return isMember && state.mineOnly ? all.filter((p) => p.memberId === profile.uid) : all;
+    return state.mineOnly ? all.filter((p) => p.memberId === profile.uid) : all;
   }
 
   function renderChips() {
@@ -220,7 +227,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     paymentById = new Map(visible.map((p) => [p.id, p]));
 
     if (tableSub) {
-      const scopeLabel = isMember && state.mineOnly ? 'my payment records' : 'all team payments';
+      const scopeLabel = state.mineOnly ? 'my payment records' : 'all team payments';
       tableSub.textContent = `${visible.length} of ${state.payments.length} payment record${state.payments.length === 1 ? '' : 's'} shown${state.search || state.statusFilter !== 'all' ? ' (filtered)' : ''} · ${scopeLabel} · newest first`;
     }
 
