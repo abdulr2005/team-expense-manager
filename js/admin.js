@@ -1011,14 +1011,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!adjMember) return;
     const current = adjMember.value;
     const members = (state.users || [])
-      .filter((user) => user.role === 'member')
+      .filter((user) =>
+        ['admin', 'member'].includes(user.role)
+        && Number.isInteger(user.memberNumber)
+        && user.memberNumber >= 1
+        && user.memberNumber <= 10
+      )
       .sort((a, b) => (a.memberNumber ?? 999) - (b.memberNumber ?? 999) || String(a.displayName || '').localeCompare(String(b.displayName || ''), 'en'));
     adjMember.innerHTML = `
-      <option value="">Choose a member…</option>
+      <option value="">Choose a seat holder…</option>
       ${members
         .map(
           (member) => `
-          <option value="${escapeHtml(member.uid)}">${member.memberNumber ? `#${escapeHtml(String(member.memberNumber))} · ` : ''}${escapeHtml(member.displayName || member.email || 'Member')}${member.active === false ? ' (inactive)' : ''}</option>
+          <option value="${escapeHtml(member.uid)}">#${escapeHtml(String(member.memberNumber))} · ${escapeHtml(member.displayName || member.email || 'Seat holder')}${member.role === 'admin' ? ' · Administrator' : ''}${member.active === false ? ' (inactive)' : ''}</option>
         `
         )
         .join('')}
