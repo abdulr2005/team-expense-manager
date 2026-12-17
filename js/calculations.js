@@ -526,6 +526,10 @@ export function calculateFinancials({
     .filter((a) => a?.affectsProjectTotal === true && a?.affectsMemberCredit === true)
     .reduce((sum, a) => sum + safeInt(a.amount), 0);
   const totalPersonalAdvances = personalExpenseAdvances + personalAdvanceAdjustments;
+  const adminIds = new Set(members.filter((member) => member?.role === 'admin').map((member) => member.uid));
+  const adminPersonalAdvances = approvedExpenses
+    .filter((expense) => expense?.paymentSource === 'personal' && adminIds.has(expense?.createdBy))
+    .reduce((sum, expense) => sum + safeInt(expense.totalAmount), 0);
 
   const totalCreditAdjustments = adjustments
     .filter((a) => a?.affectsMemberCredit === true)
@@ -591,6 +595,7 @@ export function calculateFinancials({
     personalExpenseAdvances,
     personalAdvanceAdjustments,
     totalPersonalAdvances,
+    adminPersonalAdvances,
     totalCreditAdjustments,
     pendingExpenses: pendingExpenses.length,
     pendingExpenseTotal,
