@@ -327,7 +327,37 @@ export async function submitExpense(actor, draft, receiptFile, handlers = {}) {
     await batch.commit();
   } catch (error) {
     const lineItems = validation.sanitized.lineItems || [];
+    const expenseRequiredKeys = [
+      'createdBy', 'supplier', 'category', 'invoiceNumber', 'purchaseDate',
+      'currency', 'lineItems', 'subtotal', 'tax', 'discount', 'totalAmount',
+      'paymentSource', 'receiptPath', 'status', 'createdAt',
+    ];
+    const ocrOptionalKeys = [
+      'ocrText', 'ocrLanguage', 'ocrConfidence', 'ocrExtraction',
+      'ocrProcessedAt', 'userVerifiedAt',
+    ];
+    const auditRequiredKeys = [
+      'action', 'actorId', 'actorRole', 'actorName',
+      'targetId', 'targetLabel', 'summary', 'createdAt',
+    ];
     const ruleDiagnostics = {
+      expenseMissingKeys: expenseRequiredKeys.filter((key) => !Object.prototype.hasOwnProperty.call(payload, key)),
+      expenseUnexpectedKeys: Object.keys(payload).filter((key) => !expenseRequiredKeys.includes(key) && !ocrOptionalKeys.includes(key)),
+      expenseCreatedAtPresent: payload.createdAt !== undefined && payload.createdAt !== null,
+      lineItemChecks: lineItems.map((item) => ({
+        keys: Object.keys(item || {}),
+        descriptionIsString: typeof item?.description === 'string',
+        descriptionLength: item?.description?.length ?? null,
+        quantityIsNumber: typeof item?.quantity === 'number',
+        quantityIsInteger: Number.isInteger(item?.quantity),
+        unitPriceIsInteger: Number.isInteger(item?.unitPrice),
+        lineTotalIsInteger: Number.isInteger(item?.lineTotal),
+      })),
+      auditMissingKeys: auditRequiredKeys.filter((key) => !Object.prototype.hasOwnProperty.call(audit, key)),
+      auditUnexpectedKeys: Object.keys(audit).filter((key) => !auditRequiredKeys.includes(key)),
+      auditActorNameIsString: typeof audit.actorName === 'string',
+      auditActorNameLength: audit.actorName?.length ?? null,
+      auditCreatedAtPresent: audit.createdAt !== undefined && audit.createdAt !== null,
       actorRole: actor.role || null,
       actorActive: actor.active === true,
       createdByMatchesActor: payload.createdBy === actor.uid,
