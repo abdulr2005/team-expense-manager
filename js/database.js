@@ -452,8 +452,15 @@ export async function submitPayment(actor, draft, proofFile, handlers = {}) {
   if (!memberId) throw new Error('Choose the team member whose payment is being recorded.');
   if (actor.role === 'admin') {
     const memberSnapshot = await getDoc(doc(db, 'users', memberId));
-    if (!memberSnapshot.exists() || memberSnapshot.data().role !== 'member' || memberSnapshot.data().active !== true) {
-      throw new Error('Choose an active team member to credit with this payment.');
+    const target = memberSnapshot.exists() ? memberSnapshot.data() : null;
+    const hasSeat = Number.isInteger(target?.memberNumber)
+      && target.memberNumber >= 1
+      && target.memberNumber <= 10;
+    const isAllowedTarget = target?.active === true
+      && hasSeat
+      && (target.role === 'member' || (target.role === 'admin' && memberId === actor.uid));
+    if (!isAllowedTarget) {
+      throw new Error('Choose an active team member seat, or your own administrator seat, to credit with this payment.');
     }
   }
   const validation = validatePaymentDraft({ ...draft, memberId });
@@ -704,7 +711,9 @@ export async function adminUpdateMember(actor, targetUid, patch) {
       throw new Error('Member number must be between 1 and 10.');
     }
     const conflict = allUsers.find(
-      (u) => u.uid !== targetUid && u.role === 'member' && u.memberNumber === memberNumber
+      (u) => u.uid !== targetUid
+        && ['admin', 'member'].includes(u.role)
+        && u.memberNumber === memberNumber
     );
     if (conflict) throw new Error(`Seat #${memberNumber} is already assigned to ${conflict.displayName}.`);
     if (memberNumber !== target.memberNumber) {
