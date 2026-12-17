@@ -467,10 +467,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       clearErrors();
       const isSelf = entry.uid === profile.uid;
       const isMemberRole = entry.role === 'member';
+      const canEditSeat = isMemberRole || (isSelf && entry.role === 'admin');
 
       if (subtitle) {
         subtitle.textContent = isSelf
-          ? 'You are editing your own administrator account. Only the display name can be changed here.'
+          ? 'You are editing your administrator account. You can update your display name and assign your own seat, while keeping administrator permissions.'
           : isMemberRole
             ? 'Update this member’s display name, seat assignment, or active status.'
             : 'Update this administrator’s display name or active status. Their assigned seat remains part of the ten-person split.';
@@ -479,10 +480,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       emailInput.value = entry.email || '—';
       renderIdentity(entry.displayName);
 
-      if (isMemberRole) {
+      if (canEditSeat) {
         seatField.hidden = false;
         seatInput.disabled = false;
-        seatInput.value = entry.seat ?? '';
+        seatInput.value = entry.seat >= 1 && entry.seat <= 10 ? entry.seat : '';
       } else {
         seatField.hidden = true;
         seatInput.disabled = true;
@@ -507,7 +508,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (roleNote) {
         roleNote.innerHTML = isMemberRole
           ? `<strong>Role and credentials are immutable here</strong>This account occupies one of the ten financial seats. To change their email or reset their password, use the Firebase Console (Authentication → Users).`
-          : `<strong>Administrator account</strong>The administrator keeps all management and approval permissions and also participates in the ten-seat financial split when assigned a seat.`;
+          : `<strong>Administrator account</strong>You keep all management and approval permissions and may also occupy one of the ten financial seats. Your seat number is part of the shared project split.`;
       }
 
       openDialog(dialog);
@@ -549,7 +550,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const patch = {};
       if (displayName !== current.displayName) patch.displayName = displayName;
 
-      if (current.role === 'member') {
+      if (current.role === 'member' || (current.role === 'admin' && current.uid === profile.uid)) {
         const seatRaw = seatInput.value.trim();
         const seatNumber = Number(seatRaw);
         if (seatRaw === '' || !Number.isInteger(seatNumber) || seatNumber < 1 || seatNumber > 10) {
