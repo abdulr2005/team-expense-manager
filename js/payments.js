@@ -450,11 +450,17 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (!memberSelect || !isAdmin) return;
       const previous = memberSelect.value;
       const activeMembers = (state.users || [])
-        .filter((user) => user.role === 'member' && user.active === true)
+        .filter((user) =>
+          ['admin', 'member'].includes(user.role)
+          && user.active === true
+          && Number.isInteger(user.memberNumber)
+          && user.memberNumber >= 1
+          && user.memberNumber <= 10
+        )
         .slice()
         .sort((a, b) => (Number(a.memberNumber) || 0) - (Number(b.memberNumber) || 0));
       memberSelect.innerHTML = `<option value="">Choose a team member…</option>` + activeMembers
-        .map((member) => `<option value="${escapeHtml(member.uid)}">${escapeHtml(member.displayName || member.email || 'Team member')} · Seat #${escapeHtml(String(member.memberNumber || '—'))}</option>`)
+        .map((member) => `<option value="${escapeHtml(member.uid)}">${escapeHtml(member.displayName || member.email || 'Team member')} · Seat #${escapeHtml(String(member.memberNumber))}${member.role === 'admin' ? ' · Administrator' : ''}</option>`)
         .join('');
       if (activeMembers.some((member) => member.uid === previous)) memberSelect.value = previous;
       else memberSelect.value = '';
@@ -470,14 +476,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         ? (state.users || []).find((user) => user.uid === targetUid)
         : profile;
       if (!targetUid || !target) {
-        contextBox.innerHTML = `${icon('info', 15)}<span>Choose the active team member whose contribution this payment records. The selected member receives the credit only after an administrator verifies it.</span>`;
+        contextBox.innerHTML = `${icon('info', 15)}<span>Choose the active seat whose contribution this payment records. The selected person's balance receives the credit only after verification.</span>`;
         return;
       }
       const verified = (state.payments || [])
         .filter((payment) => payment.memberId === targetUid && payment.status === 'verified')
         .reduce((total, payment) => total + (Number.isInteger(payment.amount) ? payment.amount : 0), 0);
       contextBox.innerHTML = isAdmin
-        ? `${icon('info', 15)}<span>Recording a payment for <strong>${escapeHtml(target.displayName || target.email || 'Team member')}</strong>. You are recording it as administrator; the member receives credit only after verification.</span>`
+        ? `${icon('info', 15)}<span>Recording a payment for <strong>${escapeHtml(target.displayName || target.email || 'Team member')}</strong>. You are recording it as administrator; the selected seat receives credit only after verification.</span>`
         : `${icon('info', 15)}<span>Paying as <strong>${escapeHtml(target.displayName || target.email || 'Team member')}</strong>. You currently have ${escapeHtml(formatPiastres(verified))} in verified payments. Pending payments do not reduce your balance until an administrator verifies them.</span>`;
     }
 
@@ -530,7 +536,17 @@ document.addEventListener('DOMContentLoaded', async () => {
       FIELD_MAP.forEach(({ key, input }) => clearFieldError(input(), key));
       dateInput.value = todayIso();
       methodSelect.value = 'cash';
-      if (isAdmin && memberSelect) memberSelect.value = '';
+      if (isAdmin && memberSelect) {
+        const ownSeat = (state.users || []).find((user) =>
+          user.uid === profile.uid
+          && user.role === 'admin'
+          && user.active === true
+          && Number.isInteger(user.memberNumber)
+          && user.memberNumber >= 1
+          && user.memberNumber <= 10
+        );
+        memberSelect.value = ownSeat ? profile.uid : '';
+      }
       updateContext();
     }
 
