@@ -569,8 +569,13 @@ export async function createAdjustment(actor, draft) {
   } catch (error) {
     throw new Error(friendlyFirebaseError(error, 'Could not load the records needed for this adjustment.'));
   }
-  if (!member || member.role !== 'member') {
-    throw new Error('Adjustments can only be posted to a team member.');
+  const memberHasSeat = member
+    && ['admin', 'member'].includes(member.role)
+    && Number.isInteger(member.memberNumber)
+    && member.memberNumber >= 1
+    && member.memberNumber <= 10;
+  if (!memberHasSeat) {
+    throw new Error('Adjustments can only be posted to an assigned team seat.');
   }
 
   if (sanitized.kind === 'reversal') {
@@ -705,7 +710,8 @@ export async function adminUpdateMember(actor, targetUid, patch) {
       changes.push(patch.active ? 'reactivated' : 'deactivated');
     }
   }
-  if (incomingKeys.includes('memberNumber') && target.role === 'member') {
+  if (incomingKeys.includes('memberNumber')
+    && (target.role === 'member' || (target.role === 'admin' && targetUid === actor.uid))) {
     const memberNumber = Number(patch.memberNumber);
     if (!Number.isInteger(memberNumber) || memberNumber < 1 || memberNumber > 10) {
       throw new Error('Member number must be between 1 and 10.');
