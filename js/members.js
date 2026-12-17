@@ -12,8 +12,8 @@ import {
   subscribeExpenses,
   subscribePayments,
   subscribeUsers,
-} from './database.js';
-import { calculateFinancials, formatPiastres } from './calculations.js';
+} from './database.js?v=seat20261217';
+import { calculateFinancials, formatPiastres } from './calculations.js?v=seat20261217';
 import { roleLabel } from './permissions.js';
 import {
   avatarHtml,
