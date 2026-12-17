@@ -123,7 +123,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   function updateProjectLine() {
     if (!projectLine) return;
     const name = state.settings?.projectName || DEFAULT_SETTINGS.projectName;
-    projectLine.textContent = `${name} · Equal split across 10 member seats · Ledger figures include approved expenses, verified payments, and posted adjustments only.`;
+    projectLine.textContent = `${name} · Equal split across 10 team seats, including the administrator when assigned · Ledger figures include approved expenses, verified payments, and posted adjustments only.`;
   }
 
   function renderHeaderActions(f) {
@@ -234,7 +234,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         tag: 'Owed to project',
         label: 'Outstanding Amount',
         value: formatPiastres(f.outstandingAmount),
-        meta: `${plural(owedBy, 'member')} still owe${owedBy === 1 ? 's' : ''}`,
+        meta: `${plural(owedBy, 'seat holder')} still owe${owedBy === 1 ? 's' : ''}`,
       },
       {
         tone: 'kpi-green',
@@ -242,7 +242,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         tag: 'Owed to members',
         label: 'Reimbursement Credits',
         value: formatPiastres(f.reimbursementCredits),
-        meta: `${plural(dueTo, 'member')} due reimbursement`,
+        meta: `${plural(dueTo, 'seat holder')} due reimbursement`,
       },
     ];
 
@@ -273,8 +273,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (f.memberRows.length === 0) {
       memberBalances.innerHTML = emptyStateHtml({
         iconName: 'users',
-        title: 'No member seats yet',
-        message: 'Provision the 10 team member accounts in the Firebase Console to calculate shares.',
+        title: 'No financial seats assigned yet',
+        message: 'Assign the administrator and nine member accounts to the ten financial seats to calculate shares.',
       });
       if (balancesFoot) balancesFoot.textContent = '';
       return;
@@ -312,7 +312,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     memberBalances.innerHTML = `
       <div class="table-wrap">
-        <table class="data-table" aria-label="Member balances">
+        <table class="data-table" aria-label="Ten seat-holder balances">
           <thead>
             <tr>
               <th scope="col">Name</th>
@@ -330,8 +330,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (balancesFoot) {
       balancesFoot.innerHTML = `
-        <strong>Outstanding from members:</strong> ${escapeHtml(formatPiastres(f.outstandingAmount))}
-        &nbsp;·&nbsp; <strong>Reimbursements due to members:</strong> ${escapeHtml(formatPiastres(f.reimbursementCredits))}
+        <strong>Outstanding from seat holders:</strong> ${escapeHtml(formatPiastres(f.outstandingAmount))}
+        &nbsp;·&nbsp; <strong>Reimbursements due to seat holders:</strong> ${escapeHtml(formatPiastres(f.reimbursementCredits))}
         &nbsp;·&nbsp; <strong>Net ledger balance:</strong> ${escapeHtml(formatPiastres(f.netBalance))}
         <br />
         Payments = verified cash/transfer payments · Advances = approved personally paid purchases · Remaining = required share − payments − advances − credit adjustments.
@@ -438,7 +438,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             <span class="notice-icon">${icon('wallet', 17)}</span>
             <span class="notice-copy">
               <span class="notice-title">${plural(f.pendingPayments, 'payment')} awaiting verification</span>
-              <span class="notice-text">${escapeHtml(formatPiastres(f.pendingPaymentTotal))} in member payments needs proof verification before it reduces balances.</span>
+              <span class="notice-text">${escapeHtml(formatPiastres(f.pendingPaymentTotal))} in seat-holder payments needs proof verification before it reduces balances.</span>
             </span>
             <span class="notice-count">${f.pendingPayments}</span>
           </a>
@@ -608,8 +608,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       <div class="meter-rows">
         <div class="meter-row"><span>Total approved project expenses</span><strong>${escapeHtml(formatPiastres(f.totalExpenses))}</strong></div>
         <div class="meter-row"><span>Verified payments received</span><strong>${escapeHtml(formatPiastres(f.totalVerifiedPayments))}</strong></div>
-        <div class="meter-row"><span>Outstanding from members</span><strong>${escapeHtml(formatPiastres(f.outstandingAmount))}</strong></div>
-        <div class="meter-row"><span>Reimbursements due to members</span><strong>${escapeHtml(formatPiastres(f.reimbursementCredits))}</strong></div>
+        <div class="meter-row"><span>Outstanding from seat holders</span><strong>${escapeHtml(formatPiastres(f.outstandingAmount))}</strong></div>
+        <div class="meter-row"><span>Reimbursements due to seat holders</span><strong>${escapeHtml(formatPiastres(f.reimbursementCredits))}</strong></div>
         <div class="meter-row"><span>Net ledger balance</span><strong>${escapeHtml(formatPiastres(f.netBalance))}</strong></div>
       </div>
       ${f.projectAdjustments !== 0 ? `<p class="helper-note" style="margin-top: 13px;">${icon('info', 15)}<span>Total project expenses include ${escapeHtml(formatSigned(f.projectAdjustments))} of posted project-total adjustments.</span></p>` : ''}
