@@ -12,8 +12,8 @@ import {
   subscribeExpenses,
   subscribePayments,
   subscribeUsers,
-} from './database.js?v=seat20261217';
-import { calculateFinancials, formatPiastres } from './calculations.js?v=seat20261217';
+} from './database.js?v=share20261217';
+import { calculateFinancials, formatPiastres } from './calculations.js?v=share20261217';
 import { roleLabel } from './permissions.js';
 import {
   avatarHtml,
@@ -298,7 +298,7 @@ document.addEventListener('DOMContentLoaded', async () => {
               <td class="num muted">—</td>
               <td class="num muted">—</td>
               <td class="num muted">—</td>
-              <td class="muted small">No member share</td>
+              <td class="muted small">No financial seat</td>
             `;
         const editButton = isAdmin
           ? `<button type="button" class="btn btn-sm btn-secondary" data-edit-member="${escapeHtml(entry.uid)}">${icon('edit', 15)}<span>Edit</span></button>`

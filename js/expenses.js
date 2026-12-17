@@ -10,7 +10,7 @@ import {
   subscribeExpenses,
   subscribeUsers,
   validateAttachmentFile,
-} from './database.js?v=seat20261217';
+} from './database.js?v=share20261217';
 import {
   EXPENSE_CATEGORIES,
   PAYMENT_SOURCES,
@@ -21,7 +21,7 @@ import {
   piastresToInput,
   todayIso,
   validateExpenseDraft,
-} from './calculations.js?v=seat20261217';
+} from './calculations.js?v=share20261217';
 import {
   avatarHtml,
   closeDialog,

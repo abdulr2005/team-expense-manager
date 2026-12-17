@@ -88,7 +88,7 @@
         <div>
           <p class="eyebrow">New payment</p>
           <h2 class="modal-title" id="payment-dialog-title">Record a payment</h2>
-          <p class="modal-subtitle" id="payment-dialog-subtitle">Payments are added to the selected member’s credit only after an administrator verifies the amount and proof.</p>
+          <p class="modal-subtitle" id="payment-dialog-subtitle">The amount is the exact remaining amount due calculated by the system — you only choose the payment method and attach proof. The credit is applied after an administrator verifies it.</p>
         </div>
         <button type="button" class="icon-btn" data-close-dialog aria-label="Close payment form">
           <svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
@@ -110,12 +110,12 @@
 
         <div class="form-grid">
           <div class="field">
-            <label for="pay-amount">Amount paid (EGP) <span class="req" aria-hidden="true">*</span></label>
+            <label for="pay-amount">Amount due (EGP) <span class="req" aria-hidden="true">*</span></label>
             <div class="money-field">
               <span class="currency-prefix">EGP</span>
-              <input id="pay-amount" name="amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" />
+              <input id="pay-amount" name="amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" readonly aria-readonly="true" tabindex="-1" />
             </div>
-            <p class="field-hint">Use up to 2 decimals — stored as integer piastres.</p>
+            <p class="field-hint" id="payment-amount-note">Calculated automatically by the system from approved expenses, verified payments, advances, and adjustments. Manual amount entry is disabled.</p>
             <p class="field-error" data-error-for="amount" hidden></p>
           </div>
           <div class="field">
@@ -178,6 +178,6 @@
   <noscript>
     <p style="padding: 24px; text-align: center;">TeamLedger needs JavaScript enabled to load your workspace.</p>
   </noscript>
-  <script type="module" src="js/payments.js?v=seat20261217"></script>
+  <script type="module" src="js/payments.js?v=share20261217"></script>
 </body>
 </html>

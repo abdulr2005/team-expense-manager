@@ -4,6 +4,12 @@
  * Every monetary value in Firestore and in these calculations is an integer
  * number of Egyptian piastres (EGP 1.00 = 100 piastres). No floating point
  * value is ever persisted as money.
+ *
+ * The ten financial seats are the participants, not the roles: the
+ * administrator occupies one of the seats when their users/{uid}.memberNumber
+ * is 1–10, exactly like a member. Approved expenses are split equally across
+ * all ten seats and payment amounts are always derived from the ledger
+ * (see calculatePaymentDue / validatePaymentAmount) — never typed by hand.
  */
 
 export const TEAM_SIZE = 10;
@@ -554,6 +560,11 @@ export function calculateFinancials({
     const memberPayments = verifiedPayments
       .filter((p) => p?.memberId === member.uid)
       .reduce((sum, p) => sum + safeInt(p.amount), 0);
+    // Pending payments never reduce the balance, but they block a second
+    // payment for the same seat so overpayments cannot be created silently.
+    const memberPendingPayments = pendingPayments
+      .filter((p) => p?.memberId === member.uid)
+      .reduce((sum, p) => sum + safeInt(p.amount), 0);
     const advances = approvedExpenses
       .filter((e) => e?.paymentSource === 'personal' && e?.createdBy === member.uid)
       .reduce((sum, e) => sum + safeInt(e.totalAmount), 0);
@@ -571,6 +582,7 @@ export function calculateFinancials({
       slot,
       share,
       payments: memberPayments,
+      pendingPayments: memberPendingPayments,
       advances,
       creditAdjustments,
       credits,
@@ -617,6 +629,113 @@ export function calculateFinancials({
     reconciliationOk:
       assignedShares - totalCredits - (outstandingAmount - reimbursementCredits) === 0,
   };
+}
+
+/**
+ * Determine the exact amount a seat holder may pay right now.
+ *
+ * The payable amount is always the FULL remaining amount due for the seat:
+ *
+ *   remaining = total share − verified payments − approved personal advances
+ *               − seat credit adjustments
+ *
+ * Rules of the payment workflow:
+ *  - Pending or rejected payments never reduce the amount due.
+ *  - A seat that already has a payment awaiting verification is blocked
+ *    (canPay: false) so a second submission cannot create an overpayment once
+ *    the first one is verified.
+ *  - A settled seat (or a seat owed a reimbursement) cannot pay.
+ *  - Partial payments are not supported; the form always proposes the exact
+ *    remaining amount and manual amount entry is disabled.
+ *
+ * @returns {{
+ *   memberId: string,
+ *   hasSeat: boolean,
+ *   row: object|null,
+ *   remainingDue: number,
+ *   pendingPaymentTotal: number,
+ *   payableAmount: number,
+ *   canPay: boolean,
+ *   reason: string,
+ * }}
+ */
+export function calculatePaymentDue({
+  expenses = [],
+  payments = [],
+  adjustments = [],
+  members = [],
+  memberId,
+} = {}) {
+  const financials = calculateFinancials({ expenses, payments, adjustments, members });
+  const row = financials.memberRows.find((item) => item.memberId === memberId) || null;
+  if (!row) {
+    return {
+      memberId: memberId || '',
+      hasSeat: false,
+      row: null,
+      remainingDue: 0,
+      pendingPaymentTotal: 0,
+      payableAmount: 0,
+      canPay: false,
+      reason: 'This account does not hold one of the ten financial seats.',
+    };
+  }
+
+  const remainingDue = Math.max(0, row.balance);
+  const pendingPaymentTotal = safeInt(row.pendingPayments);
+  const base = { memberId: row.memberId, hasSeat: true, row, remainingDue, pendingPaymentTotal };
+
+  if (row.balance < 0) {
+    return {
+      ...base,
+      payableAmount: 0,
+      canPay: false,
+      reason: `This seat is fully settled — the project owes it ${formatPiastres(-row.balance)} in reimbursements.`,
+    };
+  }
+  if (remainingDue === 0) {
+    return {
+      ...base,
+      payableAmount: 0,
+      canPay: false,
+      reason: 'This seat has no outstanding amount due.',
+    };
+  }
+  if (pendingPaymentTotal > 0) {
+    return {
+      ...base,
+      payableAmount: 0,
+      canPay: false,
+      reason: `A payment of ${formatPiastres(pendingPaymentTotal)} is already awaiting verification. It must be verified or rejected before another payment can be recorded.`,
+    };
+  }
+  return { ...base, payableAmount: remainingDue, canPay: true, reason: '' };
+}
+
+/**
+ * Enforce that a payment equals the system-calculated amount for its seat.
+ * Amounts lower or higher than the calculated value are rejected, as are
+ * payments for seats with nothing outstanding or a pending payment.
+ *
+ * This is the single source of truth used by both the payment form and the
+ * data layer (js/database.js) before a payment document is written.
+ */
+export function validatePaymentAmount({ amount, due } = {}) {
+  const errors = [];
+  if (!due || due.hasSeat !== true) {
+    errors.push('Payments can only be recorded for the ten assigned financial seats.');
+    return { valid: false, errors };
+  }
+  if (!due.canPay) {
+    errors.push(due.reason || 'There is no outstanding amount to pay for this seat.');
+    return { valid: false, errors };
+  }
+  if (!Number.isInteger(amount) || amount !== due.payableAmount) {
+    errors.push(
+      `Payment amount must equal the system-calculated amount of ${formatPiastres(due.payableAmount)}. Manual amount entry is disabled.`
+    );
+  }
+  return { valid: errors.length === 0, errors };
 }
 
 /** Build a compact lookup of member rows by uid. */

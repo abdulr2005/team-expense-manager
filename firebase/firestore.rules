@@ -9,9 +9,12 @@ rules_version = '2';
 //  * Accounts are provisioned manually in the Firebase Console (or Admin SDK).
 //    No client can create or delete user documents, and role/email/active are
 //    immutable except through the narrow administrator member-management path.
+//  * ROLE decides permissions; SEAT (users/{uid}.memberNumber 1–10) decides
+//    financial participation. The administrator may also hold one of the ten
+//    seats without changing their role.
 //  * Active members may submit PENDING expenses and payments in their own name.
 //  * Active administrators may also submit expenses in their own name and record
-//    payments on behalf of an active member seat.
+//    payments for an active member seat or their own administrator seat.
 //  * Only active administrators review submissions, verify payments, append
 //    adjustments, manage members, rename the project, and read the audit log.
 //  * Submitted financial records are immutable. Review only transitions a
@@ -20,6 +23,9 @@ rules_version = '2';
 //    appending a mirror-image reversal adjustment.
 //  * Audit logs are append-only and must match the authenticated actor.
 //    Review entries also verify the pending record they refer to.
+//  * The exact payment amount (equal to the system-calculated Remaining Amount
+//    Due) is enforced in the app layer, not here — Firestore Rules cannot
+//    aggregate collection totals. See the payments section below.
 //
 // Deploy with:  firebase deploy --only firestore:rules
 // ===========================================================================
@@ -230,7 +236,18 @@ service cloud.firestore {
     // -----------------------------------------------------------------------
     // A payment records money a member handed to the project fund (cash,
     // transfer, InstaPay, wallet…). Members create pending records for
-    // themselves only; only an administrator can verify or reject them.
+    // themselves only; administrators can record a payment for an active
+    // member seat or their own administrator seat (recordedBy). Only an
+    // administrator can verify or reject them.
+    //
+    // NOTE (enforcement boundary): the "amount must equal the system-calculated
+    // remaining amount due" and "no second payment while one is pending" rules
+    // are enforced in the application layer (js/calculations.js +
+    // js/database.js) because Firestore Rules cannot aggregate collection
+    // totals. Rules still require a positive integer amount, the correct
+    // credited seat, and a single administrator verification, which is the
+    // authoritative audit step. See README "Limitations" for the smallest
+    // server-side upgrade path (a Cloud Function).
     match /payments/{paymentId} {
 
       function requiredKeys() {

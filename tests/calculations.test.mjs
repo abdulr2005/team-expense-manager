@@ -10,6 +10,7 @@ import {
   balanceStatus,
   calculateFinancials,
   calculateMemberShare,
+  calculatePaymentDue,
   computeLineTotal,
   formatPiastres,
   isValidDateString,
@@ -20,6 +21,7 @@ import {
   validateAdjustmentDraft,
   validateExpenseDraft,
   validateExpenseMath,
+  validatePaymentAmount,
   validatePaymentDraft,
 } from '../js/calculations.js';
 
@@ -388,6 +390,208 @@ test('calculateFinancials sorts administrator and member accounts together by as
   assert.equal(f.memberRows.length, 10);
   assert.deepEqual(f.memberRows.map((row) => row.memberNumber), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   assert.equal(f.memberRows[0].memberId, 'admin');
+});
+
+test('exactly ten seats exist: one administrator plus nine members, admin keeps role and one share', () => {
+  const admin = { uid: 'admin', displayName: 'Abdulrahman', role: 'admin', active: true, memberNumber: 1 };
+  const members = [
+    admin,
+    ...makeMembers(9).map((member) => ({ ...member, memberNumber: member.memberNumber + 1 })),
+  ];
+  const expenses = [
+    { id: 'e1', status: 'approved', totalAmount: 100000, paymentSource: 'shared', createdBy: 'm1' },
+  ];
+  const f = calculateFinancials({ expenses, payments: [], adjustments: [], members });
+
+  // The administrator occupies one seat — they are not an 11th person and no
+  // extra share is created for them.
+  assert.equal(f.memberRows.length, 10);
+  assert.equal(f.memberSeatCount, 10);
+  assert.equal(f.teamSize, 10);
+  const adminRows = f.memberRows.filter((row) => row.memberId === 'admin');
+  assert.equal(adminRows.length, 1);
+  assert.equal(adminRows[0].memberNumber, 1);
+  assert.equal(adminRows[0].share, 10000);
+  // The role itself is unchanged on the account record.
+  assert.equal(admin.role, 'admin');
+  // All ten seats together receive exactly the project total.
+  assert.equal(f.memberRows.reduce((sum, row) => sum + row.share, 0), 100000);
+  assert.equal(f.unassignedShare, 0);
+  assert.equal(f.reconciliationOk, true);
+});
+
+test('pending and rejected expenses never affect any seat share', () => {
+  const members = makeMembers(10);
+  const approved = [
+    { id: 'e1', status: 'approved', totalAmount: 99991, paymentSource: 'shared', createdBy: 'm1' },
+  ];
+  const withNoise = [
+    ...approved,
+    { id: 'e2', status: 'pending', totalAmount: 500000, paymentSource: 'personal', createdBy: 'm2' },
+    { id: 'e3', status: 'rejected', totalAmount: 700000, paymentSource: 'shared', createdBy: 'm3' },
+  ];
+  const base = calculateFinancials({ expenses: approved, payments: [], adjustments: [], members });
+  const noisy = calculateFinancials({ expenses: withNoise, payments: [], adjustments: [], members });
+  assert.equal(base.totalExpenses, noisy.totalExpenses);
+  assert.deepEqual(
+    base.memberRows.map((row) => row.share),
+    noisy.memberRows.map((row) => row.share)
+  );
+  assert.equal(noisy.pendingExpenses, 1);
+  assert.equal(noisy.pendingExpenseTotal, 500000);
+});
+
+test('approving a new expense recalculates every seat share cumulatively', () => {
+  const members = makeMembers(10);
+  const first = [
+    { id: 'e1', status: 'approved', totalAmount: 100000, paymentSource: 'shared', createdBy: 'm1' },
+  ];
+  const f1 = calculateFinancials({ expenses: first, payments: [], adjustments: [], members });
+  assert.ok(f1.memberRows.every((row) => row.share === 10000));
+
+  // A second approval arrives later: every seat recalculates automatically.
+  const second = [
+    ...first,
+    { id: 'e2', status: 'approved', totalAmount: 50000, paymentSource: 'personal', createdBy: 'm5' },
+  ];
+  const f2 = calculateFinancials({ expenses: second, payments: [], adjustments: [], members });
+  assert.equal(f2.totalExpenses, 150000);
+  assert.ok(f2.memberRows.every((row) => row.share === 15000));
+  const m5 = f2.memberRows.find((row) => row.memberId === 'm5');
+  assert.equal(m5.advances, 50000);
+  assert.equal(m5.balance, -35000);
+  assert.equal(f2.reconciliationOk, true);
+});
+
+test('only verified payments reduce the paying seat and never the project total', () => {
+  const members = makeMembers(10);
+  const expenses = [
+    { id: 'e1', status: 'approved', totalAmount: 100000, paymentSource: 'shared', createdBy: 'm1' },
+  ];
+  const payments = [
+    { id: 'p1', status: 'verified', memberId: 'm2', amount: 4000 },
+    { id: 'p2', status: 'pending', memberId: 'm3', amount: 3000 },
+    { id: 'p3', status: 'rejected', memberId: 'm4', amount: 2000 },
+  ];
+  const f = calculateFinancials({ expenses, payments, adjustments: [], members });
+
+  // Verification credits a seat; it never redistributes project expenses.
+  assert.equal(f.totalExpenses, 100000);
+  assert.ok(f.memberRows.every((row) => row.share === 10000));
+
+  const rowOf = (uid) => f.memberRows.find((row) => row.memberId === uid);
+  assert.equal(rowOf('m1').balance, 10000);
+  assert.equal(rowOf('m2').balance, 6000); // verified payment reduces m2 only
+  assert.equal(rowOf('m3').balance, 10000); // pending payment does not reduce
+  assert.equal(rowOf('m3').pendingPayments, 3000);
+  assert.equal(rowOf('m4').balance, 10000); // rejected payment does not reduce
+  assert.equal(f.totalVerifiedPayments, 4000);
+  assert.equal(f.reconciliationOk, true);
+});
+
+test('calculatePaymentDue quotes the exact remaining amount and blocks overpayment risk', () => {
+  const members = makeMembers(10);
+  const expenses = [
+    { id: 'e1', status: 'approved', totalAmount: 100000, paymentSource: 'shared', createdBy: 'm1' },
+  ];
+  const payments = [
+    { id: 'p1', status: 'verified', memberId: 'm1', amount: 2000 },
+    { id: 'p2', status: 'pending', memberId: 'm2', amount: 1500 },
+    { id: 'p3', status: 'rejected', memberId: 'm3', amount: 999 },
+  ];
+
+  // m1: share 10000 − 2000 verified = 8000 payable.
+  const due1 = calculatePaymentDue({ expenses, payments, adjustments: [], members, memberId: 'm1' });
+  assert.equal(due1.hasSeat, true);
+  assert.equal(due1.canPay, true);
+  assert.equal(due1.payableAmount, 8000);
+  assert.equal(due1.remainingDue, 8000);
+
+  // m2 already has a payment awaiting verification → blocked until resolved.
+  const due2 = calculatePaymentDue({ expenses, payments, adjustments: [], members, memberId: 'm2' });
+  assert.equal(due2.canPay, false);
+  assert.equal(due2.pendingPaymentTotal, 1500);
+  assert.match(due2.reason, /awaiting verification/);
+
+  // m3: a rejected payment never reduces the amount due.
+  const due3 = calculatePaymentDue({ expenses, payments, adjustments: [], members, memberId: 'm3' });
+  assert.equal(due3.canPay, true);
+  assert.equal(due3.payableAmount, 10000);
+
+  // A settled seat cannot pay again.
+  const due4 = calculatePaymentDue({
+    expenses,
+    payments: [...payments, { id: 'p4', status: 'verified', memberId: 'm4', amount: 10000 }],
+    adjustments: [],
+    members,
+    memberId: 'm4',
+  });
+  assert.equal(due4.canPay, false);
+  assert.equal(due4.payableAmount, 0);
+  assert.match(due4.reason, /no outstanding amount/);
+
+  // An account without one of the ten seats cannot pay.
+  const due5 = calculatePaymentDue({ expenses, payments: [], adjustments: [], members, memberId: 'ghost' });
+  assert.equal(due5.hasSeat, false);
+  assert.equal(due5.canPay, false);
+  assert.match(due5.reason, /ten financial seats/);
+});
+
+test('the administrator can pay toward their own seat at the calculated amount', () => {
+  const admin = { uid: 'admin', displayName: 'Admin', role: 'admin', active: true, memberNumber: 3 };
+  const memberNumbers = [1, 2, 4, 5, 6, 7, 8, 9, 10];
+  const members = [
+    admin,
+    ...memberNumbers.map((memberNumber, index) => ({
+      uid: `m${index + 1}`,
+      displayName: `Member ${index + 1}`,
+      email: `m${index + 1}@example.test`,
+      role: 'member',
+      active: true,
+      memberNumber,
+    })),
+  ];
+  const expenses = [
+    { id: 'e1', status: 'approved', totalAmount: 100000, paymentSource: 'shared', createdBy: 'm1' },
+  ];
+  const payments = [{ id: 'p1', status: 'verified', memberId: 'admin', amount: 2500 }];
+
+  const f = calculateFinancials({ expenses, payments, adjustments: [], members });
+  const adminRow = f.memberRows.find((row) => row.memberId === 'admin');
+  assert.equal(adminRow.memberNumber, 3);
+  assert.equal(adminRow.share, 10000);
+  assert.equal(adminRow.payments, 2500);
+  assert.equal(adminRow.balance, 7500);
+
+  const due = calculatePaymentDue({ expenses, payments, adjustments: [], members, memberId: 'admin' });
+  assert.equal(due.canPay, true);
+  assert.equal(due.payableAmount, 7500);
+  assert.equal(validatePaymentAmount({ amount: 7500, due }).valid, true);
+  assert.equal(f.reconciliationOk, true);
+});
+
+test('validatePaymentAmount rejects amounts lower or higher than the calculated amount', () => {
+  const members = makeMembers(10);
+  const expenses = [
+    { id: 'e1', status: 'approved', totalAmount: 100000, paymentSource: 'shared', createdBy: 'm1' },
+  ];
+  const due = calculatePaymentDue({ expenses, payments: [], adjustments: [], members, memberId: 'm1' });
+  assert.equal(due.payableAmount, 10000);
+
+  assert.equal(validatePaymentAmount({ amount: 10000, due }).valid, true);
+
+  const lower = validatePaymentAmount({ amount: 5000, due });
+  assert.equal(lower.valid, false);
+  assert.match(lower.errors.join(' '), /system-calculated amount of EGP 100.00/);
+
+  const higher = validatePaymentAmount({ amount: 20000, due });
+  assert.equal(higher.valid, false);
+  assert.match(higher.errors.join(' '), /Manual amount entry is disabled/);
+
+  // Seats with nothing outstanding or a pending payment reject every amount.
+  const settledDue = { ...due, canPay: false, payableAmount: 0, reason: 'This seat has no outstanding amount due.' };
+  assert.equal(validatePaymentAmount({ amount: 1, due: settledDue }).valid, false);
+  assert.equal(validatePaymentAmount({ amount: 10000, due: { ...due, hasSeat: false, canPay: false } }).valid, false);
 });
 
 test('balanceStatus maps signs to labels', () => {

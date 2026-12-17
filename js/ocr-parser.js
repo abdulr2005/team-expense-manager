@@ -8,7 +8,7 @@
  * Pure module: no DOM or Firebase access, so it can be unit-tested in Node.
  */
 
-import { computeLineTotal, formatPiastres, westernDigits } from './calculations.js';
+import { computeLineTotal, formatPiastres, westernDigits } from './calculations.js?v=share20261217';
 
 const AMOUNT_TOKEN = String.raw`(?:\d{1,3}(?:,\d{3})+|\d+)(?:[.,]\d{1,2})?`;
 const QTY_TOKEN = String.raw`\d{1,4}(?:\.\d{1,3})?`;

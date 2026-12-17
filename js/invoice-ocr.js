@@ -10,7 +10,7 @@
  */
 
 import { initProtectedPage } from './auth.js';
-import { submitExpense, validateAttachmentFile } from './database.js?v=seat20261217';
+import { submitExpense, validateAttachmentFile } from './database.js?v=share20261217';
 import {
   computeLineTotal,
   formatPiastres,
@@ -19,7 +19,7 @@ import {
   piastresToInput,
   todayIso,
   validateExpenseDraft,
-} from './calculations.js?v=seat20261217';
+} from './calculations.js?v=share20261217';
 import { parseReceiptText } from './ocr-parser.js';
 import { escapeHtml, icon, setButtonLoading, toast } from './ui.js';
 

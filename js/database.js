@@ -34,11 +34,13 @@ import {
   ADJUSTMENT_TYPES,
   PAYMENT_METHODS,
   calculateFinancials,
+  calculatePaymentDue,
   formatPiastres,
   validateAdjustmentDraft,
   validateExpenseDraft,
+  validatePaymentAmount,
   validatePaymentDraft,
-} from './calculations.js?v=seat20261217';
+} from './calculations.js?v=share20261217';
 
 export const DATA_RUNTIME = { mode: isEmulatorMode ? 'emulator' : 'firebase', configComplete: isConfigComplete };
 
@@ -450,21 +452,52 @@ export async function submitPayment(actor, draft, proofFile, handlers = {}) {
   }
   const memberId = actor.role === 'member' ? actor.uid : String(draft?.memberId ?? '').trim();
   if (!memberId) throw new Error('Choose the team member whose payment is being recorded.');
-  if (actor.role === 'admin') {
-    const memberSnapshot = await getDoc(doc(db, 'users', memberId));
-    const target = memberSnapshot.exists() ? memberSnapshot.data() : null;
-    const hasSeat = Number.isInteger(target?.memberNumber)
-      && target.memberNumber >= 1
-      && target.memberNumber <= 10;
-    const isAllowedTarget = target?.active === true
-      && hasSeat
-      && (target.role === 'member' || (target.role === 'admin' && memberId === actor.uid));
-    if (!isAllowedTarget) {
-      throw new Error('Choose an active team member seat, or your own administrator seat, to credit with this payment.');
-    }
+
+  // Load the credited seat and the ledger before writing anything. The amount
+  // is re-derived here from approved expenses, verified payments, advances,
+  // and adjustments so a manipulated form cannot record an arbitrary amount.
+  let target;
+  let ledger;
+  try {
+    const [memberSnapshot, expensesSnap, paymentsSnap, adjustmentsSnap] = await Promise.all([
+      getDoc(doc(db, 'users', memberId)),
+      getDocs(collection(db, 'expenses')),
+      getDocs(collection(db, 'payments')),
+      getDocs(collection(db, 'adjustments')),
+    ]);
+    target = memberSnapshot.exists() ? { uid: memberId, ...memberSnapshot.data() } : null;
+    ledger = {
+      expenses: docsFromSnapshot(expensesSnap),
+      payments: docsFromSnapshot(paymentsSnap),
+      adjustments: docsFromSnapshot(adjustmentsSnap),
+    };
+  } catch (error) {
+    throw new Error(friendlyFirebaseError(error, 'Could not load the ledger needed to verify the payment amount.'));
   }
+
+  const hasSeat = Boolean(target)
+    && Number.isInteger(target.memberNumber)
+    && target.memberNumber >= 1
+    && target.memberNumber <= 10;
+  const isAllowedTarget = Boolean(target)
+    && target.active === true
+    && hasSeat
+    && (target.role === 'member' || (target.role === 'admin' && memberId === actor.uid));
+  if (!isAllowedTarget) {
+    throw new Error(
+      actor.role === 'admin'
+        ? 'Choose an active team member seat, or your own administrator seat, to credit with this payment.'
+        : 'Your account does not hold one of the ten financial seats. Ask an administrator to assign your seat.'
+    );
+  }
+
   const validation = validatePaymentDraft({ ...draft, memberId });
   if (!validation.valid) throw new Error(validation.errors.join(' '));
+
+  const due = calculatePaymentDue({ ...ledger, members: [target], memberId });
+  const amountValidation = validatePaymentAmount({ amount: validation.sanitized.amount, due });
+  if (!amountValidation.valid) throw new Error(amountValidation.errors.join(' '));
+
   if (proofFile) validateAttachmentFile(proofFile);
 
   const paymentRef = doc(collection(db, 'payments'));
@@ -489,11 +522,14 @@ export async function submitPayment(actor, draft, proofFile, handlers = {}) {
     status: 'pending',
     createdAt: serverTimestamp(),
   };
+  const targetName = cleanString(target.displayName || target.email || 'the selected seat', 80);
   const audit = auditPayload(actor, {
     action: 'payment.submitted',
     targetId: paymentId,
     targetLabel: methodLabel,
-    summary: `Submitted a ${methodLabel} payment of ${formatPiastres(validation.sanitized.amount)}.`,
+    summary: actor.uid === memberId
+      ? `Submitted a ${methodLabel} payment of ${formatPiastres(validation.sanitized.amount)}.`
+      : `Recorded a ${methodLabel} payment of ${formatPiastres(validation.sanitized.amount)} for ${targetName}.`,
   });
 
   try {

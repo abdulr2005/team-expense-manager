@@ -12,14 +12,14 @@ import {
   subscribePayments,
   subscribeProjectSettings,
   subscribeUsers,
-} from './database.js?v=seat20261217';
+} from './database.js?v=share20261217';
 import {
   ADJUSTMENT_TYPES,
   PAYMENT_METHODS,
   PAYMENT_SOURCES,
   calculateFinancials,
   formatPiastres,
-} from './calculations.js?v=seat20261217';
+} from './calculations.js?v=share20261217';
 import {
   avatarHtml,
   emptyStateHtml,
@@ -556,39 +556,58 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function renderPosition(f) {
     if (!positionCard || !positionPanel) return;
-    // Administrators can also hold one of the ten financial seats.
+    // The administrator holds one of the ten financial seats exactly like a
+    // member, so this personal card is rendered for both roles.
     const row = f.memberRows.find((item) => item.memberId === profile.uid);
+    const roleBadge = profile.role === 'admin'
+      ? '<span class="badge badge-violet no-dot">Administrator</span> '
+      : '';
     positionCard.hidden = false;
+
     if (!row) {
-      if (positionStatus) positionStatus.innerHTML = '';
+      if (positionStatus) positionStatus.innerHTML = roleBadge;
       positionPanel.style.gridTemplateColumns = '1fr';
-      positionPanel.innerHTML = `<p class="muted small">Your account does not have a member seat yet. Ask an administrator to confirm your member record.</p>`;
+      positionPanel.innerHTML = `<p class="muted small">${profile.role === 'admin'
+        ? 'Your administrator account does not hold one of the ten financial seats yet. Open the team directory to assign your own seat — your role and permissions stay unchanged.'
+        : 'Your account does not hold one of the ten financial seats yet. Ask an administrator to assign your seat.'}</p>`;
       return;
     }
-    if (positionStatus) positionStatus.innerHTML = statusPill(row.status, 'balance');
+
+    if (positionStatus) {
+      positionStatus.innerHTML = `${roleBadge}${statusPill(row.status, 'balance')}`;
+    }
     positionPanel.style.gridTemplateColumns = '';
     const balanceClass = row.balance > 0 ? 'text-amber' : row.balance < 0 ? 'text-success' : '';
+    const pendingNote = row.pendingPayments > 0
+      ? `<p class="helper-note" style="grid-column: 1 / -1;">${icon('clock', 15)}<span>${escapeHtml(formatPiastres(row.pendingPayments))} in payments is awaiting verification and is not counted yet.</span></p>`
+      : '';
     positionPanel.innerHTML = `
       <div class="mini-stat">
-        <span>Required share</span>
+        <span>Total share</span>
         <strong>${escapeHtml(formatPiastres(row.share))}</strong>
       </div>
       <div class="mini-stat">
-        <span>Remaining balance</span>
-        <strong class="${balanceClass}">${escapeHtml(formatPiastres(row.balance))}</strong>
-      </div>
-      <div class="mini-stat">
-        <span>Verified payments</span>
+        <span>Total paid</span>
         <strong>${escapeHtml(formatPiastres(row.payments))}</strong>
       </div>
       <div class="mini-stat">
-        <span>Approved advances</span>
+        <span>Personal advances</span>
         <strong>${escapeHtml(formatPiastres(row.advances))}</strong>
       </div>
-      <div class="mini-stat" style="grid-column: 1 / -1;">
+      <div class="mini-stat">
+        <span>Remaining amount due</span>
+        <strong class="${balanceClass}">${escapeHtml(formatPiastres(row.balance))}</strong>
+      </div>
+      <div class="mini-stat">
         <span>Credit adjustments</span>
         <strong>${escapeHtml(formatSigned(row.creditAdjustments))}</strong>
       </div>
+      <div class="mini-stat">
+        <span>Financial seat</span>
+        <strong>#${escapeHtml(String(row.memberNumber))}</strong>
+      </div>
+      <p class="helper-note" style="grid-column: 1 / -1;">${icon('info', 15)}<span>Remaining amount due = total share − total paid − personal advances − credit adjustments. Only approved expenses and verified payments count.</span></p>
+      ${pendingNote}
     `;
   }
 
