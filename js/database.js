@@ -326,12 +326,42 @@ export async function submitExpense(actor, draft, receiptFile, handlers = {}) {
     batch.set(auditRef, audit);
     await batch.commit();
   } catch (error) {
+    const lineItems = validation.sanitized.lineItems || [];
+    const ruleDiagnostics = {
+      actorRole: actor.role || null,
+      actorActive: actor.active === true,
+      createdByMatchesActor: payload.createdBy === actor.uid,
+      supplierLength: payload.supplier?.length ?? null,
+      category: payload.category,
+      invoiceNumberLength: payload.invoiceNumber?.length ?? null,
+      purchaseDate: payload.purchaseDate,
+      purchaseDateFormatOk: /^\\d{4}-\\d{2}-\\d{2}$/.test(payload.purchaseDate || ''),
+      currency: payload.currency,
+      lineItemsCount: lineItems.length,
+      lineItemsHaveDescriptions: lineItems.every((item) => typeof item.description === 'string' && item.description.trim().length > 0),
+      subtotalIsInteger: Number.isInteger(payload.subtotal),
+      taxIsInteger: Number.isInteger(payload.tax),
+      discountIsInteger: Number.isInteger(payload.discount),
+      totalIsInteger: Number.isInteger(payload.totalAmount),
+      arithmeticMatches: payload.totalAmount === payload.subtotal + payload.tax - payload.discount,
+      paymentSource: payload.paymentSource,
+      receiptPath: payload.receiptPath,
+      status: payload.status,
+      ocrFieldsPresent: Object.keys(payload).filter((key) => ['ocrText', 'ocrLanguage', 'ocrConfidence', 'ocrExtraction', 'ocrProcessedAt', 'userVerifiedAt'].includes(key)),
+      auditActorRole: audit.actorRole,
+      auditActorMatches: audit.actorId === actor.uid,
+      auditAction: audit.action,
+      auditTargetMatches: audit.targetId === expenseId,
+      auditTargetLabelLength: audit.targetLabel?.length ?? null,
+      auditSummaryLength: audit.summary?.length ?? null,
+    };
     console.error('[TeamLedger] Expense batch commit failed', {
       code: error?.code || null,
       message: error?.message || null,
       name: error?.name || null,
       customData: error?.customData || null,
       expenseId,
+      ruleDiagnostics,
     });
     throw new Error(friendlyFirebaseError(error, 'The expense could not be saved.'));
   }
