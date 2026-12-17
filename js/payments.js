@@ -1,14 +1,12 @@
 /**
- * Payments page: live list of member payment records, summary tiles, filters,
- * proof viewer, and the "Record payment" form for active members and the
- * administrator.
+ * Payments page: participants (including the administrator) submit payments
+ * for their own financial seat only. The administrator's elevated permissions
+ * remain unchanged; they verify other people's payments from Approvals.
  *
- * The payment amount is never typed by hand: it is the exact Remaining Amount
- * Due for the selected seat (calculated from approved expenses, verified
- * payments, advances, and adjustments). The field is read-only, submission is
- * disabled when nothing is outstanding, and a seat with a pending payment is
- * blocked until that payment is verified or rejected — so overpayments cannot
- * be created silently. Only verified payments count toward a member's credit.
+ * The amount is the exact Remaining Amount Due for the signed-in UID. It is
+ * calculated from approved expenses, verified payments, personal advances,
+ * and adjustments, shown read-only, and blocked while another payment is
+ * pending. No recipient selector is shown in the personal payment form.
  */
 
 import { initProtectedPage, updateApprovalsBadge } from './auth.js';
@@ -19,7 +17,7 @@ import {
   subscribePayments,
   subscribeUsers,
   validateAttachmentFile,
-} from './database.js?v=share20261217';
+} from './database.js?v=selfpay20261217';
 import {
   PAYMENT_METHODS,
   calculatePaymentDue,
@@ -28,7 +26,7 @@ import {
   todayIso,
   validatePaymentAmount,
   validatePaymentDraft,
-} from './calculations.js?v=share20261217';
+} from './calculations.js?v=selfpay20261217';
 import {
   avatarHtml,
   closeDialog,
@@ -74,7 +72,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     expenses: null,
     adjustments: null,
     statusFilter: 'all',
-    mineOnly: isMember,
+    mineOnly: true,
     search: '',
   };
   let errorShown = false;
@@ -94,6 +92,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (openDialogButton) openDialogButton.hidden = !canRecordPayments;
   if (adminReviewLink) adminReviewLink.hidden = isMember;
   if (mineWrap) mineWrap.hidden = false;
+  if (mineInput) mineInput.checked = state.mineOnly;
 
   if (tableContainer) {
     tableContainer.innerHTML = `
@@ -251,9 +250,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         message: hasAny
           ? 'Try clearing the search, switching the status filter, or turning off “Only my payments”.'
           : canRecordPayments
-            ? (isAdmin
-              ? 'Record a contribution for yourself or another seat holder. Choose the seat whose balance should receive the credit.'
-              : 'When you pay cash or transfer money toward your share, record it here with proof so an administrator can verify it.')
+            ? 'When you pay cash or transfer money toward your own share, record it here with proof so an administrator can verify it.'
             : 'No payment records are available for this account.',
       });
       return;
@@ -390,15 +387,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   const dialog = document.getElementById('payment-dialog');
   const form = document.getElementById('payment-form');
 
-  let refreshPaymentMemberOptions = () => {};
   let refreshPaymentDue = () => {};
   if (form && dialog && canRecordPayments) {
     const formError = document.getElementById('payment-form-error');
     const contextBox = document.getElementById('payment-context');
-    const memberField = document.getElementById('payment-member-field');
-    const memberSelect = document.getElementById('pay-member');
-    if (memberField) memberField.hidden = !isAdmin;
-    if (memberSelect) memberSelect.required = isAdmin;
     const amountInput = document.getElementById('pay-amount');
     const amountNote = document.getElementById('payment-amount-note');
     const methodSelect = document.getElementById('pay-method');
@@ -419,7 +411,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     const ui = { proofFile: null, proofUrl: null, submitting: false };
 
     const FIELD_MAP = [
-      { test: /team member|member/i, key: 'memberId', input: () => memberSelect },
       { test: /amount/i, key: 'amount', input: () => amountInput },
       { test: /payment method/i, key: 'paymentMethod', input: () => methodSelect },
       { test: /payment date/i, key: 'paymentDate', input: () => dateInput },
@@ -477,29 +468,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       formError.scrollIntoView({ block: 'nearest' });
     }
 
-    function refreshMemberOptions() {
-      if (!memberSelect || !isAdmin) return;
-      const previous = memberSelect.value;
-      const activeMembers = (state.users || [])
-        .filter((user) =>
-          ['admin', 'member'].includes(user.role)
-          && user.active === true
-          && Number.isInteger(user.memberNumber)
-          && user.memberNumber >= 1
-          && user.memberNumber <= 10
-        )
-        .slice()
-        .sort((a, b) => (Number(a.memberNumber) || 0) - (Number(b.memberNumber) || 0));
-      memberSelect.innerHTML = `<option value="">Choose a team member…</option>` + activeMembers
-        .map((member) => `<option value="${escapeHtml(member.uid)}">${escapeHtml(member.displayName || member.email || 'Team member')} · Seat #${escapeHtml(String(member.memberNumber))}${member.role === 'admin' ? ' · Administrator' : ''}</option>`)
-        .join('');
-      if (activeMembers.some((member) => member.uid === previous)) memberSelect.value = previous;
-      else memberSelect.value = '';
-      updateContext();
-    }
-
-    refreshPaymentMemberOptions = refreshMemberOptions;
-
     function computeDue(targetUid) {
       if (!targetUid
         || state.expenses === null
@@ -523,17 +491,17 @@ document.addEventListener('DOMContentLoaded', async () => {
      * nothing is outstanding, and the helper text explains why.
      */
     function updateContext() {
-      const targetUid = isAdmin ? (memberSelect?.value || '') : profile.uid;
-      const target = isAdmin
-        ? (state.users || []).find((user) => user.uid === targetUid)
-        : profile;
+      // Every account pays only its own seat. The administrator remains an
+      // administrator but never chooses another person's memberId here.
+      const targetUid = profile.uid;
+      const target = (state.users || []).find((user) => user.uid === targetUid) || profile;
 
       if (!targetUid || !target) {
         if (amountInput) amountInput.value = '';
         if (submitButton) submitButton.disabled = true;
-        if (amountNote) amountNote.textContent = 'The amount is calculated automatically once a seat is selected.';
+        if (amountNote) amountNote.textContent = 'Your amount will appear when your account is loaded.';
         if (contextBox) {
-          contextBox.innerHTML = `${icon('info', 15)}<span>Choose the active seat whose contribution this payment records. The selected seat receives the credit only after verification.</span>`;
+          contextBox.innerHTML = `${icon('info', 15)}<span>Loading your account and financial seat…</span>`;
         }
         return;
       }
@@ -542,26 +510,39 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (!due) {
         if (amountInput) amountInput.value = '';
         if (submitButton) submitButton.disabled = true;
-        if (amountNote) amountNote.textContent = 'Calculating the remaining amount due from the ledger…';
+        if (amountNote) amountNote.textContent = 'Calculating your remaining amount due from the ledger…';
         if (contextBox) {
-          contextBox.innerHTML = `${icon('info', 15)}<span>Loading the ledger to calculate the remaining amount due…</span>`;
+          contextBox.innerHTML = `${icon('info', 15)}<span>Loading the ledger to calculate your personal amount…</span>`;
         }
         return;
       }
 
-      const targetName = escapeHtml(target.displayName || target.email || 'Team member');
+      if (!due.hasSeat) {
+        if (amountInput) amountInput.value = '';
+        if (submitButton) submitButton.disabled = true;
+        const seatHelp = isAdmin
+          ? 'Your administrator account has not been assigned one of the ten financial seats. Open Members, edit your own account, and assign an available seat number from 1 to 10. Your Administrator role will stay unchanged.'
+          : 'Your account has not been assigned one of the ten financial seats. Ask the administrator to assign your seat.';
+        if (amountNote) amountNote.textContent = seatHelp;
+        if (contextBox) {
+          contextBox.innerHTML = isAdmin
+            ? `${icon('info', 15)}<span>${escapeHtml(seatHelp)} <a href="members.html">Open Members</a></span>`
+            : `${icon('info', 15)}<span>${escapeHtml(seatHelp)}</span>`;
+        }
+        return;
+      }
+
+      const targetName = escapeHtml(target.displayName || target.email || 'Your account');
       const seatLabel = due.row?.memberNumber ? ` · Seat #${escapeHtml(String(due.row.memberNumber))}` : '';
       if (amountInput) amountInput.value = due.canPay ? piastresToInput(due.payableAmount) : '';
       if (submitButton) submitButton.disabled = !due.canPay;
 
       if (due.canPay) {
         if (amountNote) {
-          amountNote.textContent = `Calculated automatically by the system: ${formatPiastres(due.payableAmount)}. Manual amount entry is disabled.`;
+          amountNote.textContent = `Your exact amount due is ${formatPiastres(due.payableAmount)}, calculated automatically. Manual amount entry is disabled.`;
         }
         if (contextBox) {
-          contextBox.innerHTML = isAdmin
-            ? `${icon('info', 15)}<span>Recording a payment for <strong>${targetName}</strong>${seatLabel}. The amount <strong>${escapeHtml(formatPiastres(due.payableAmount))}</strong> was calculated automatically from approved expenses, verified payments, advances, and adjustments. The selected seat receives credit only after verification.</span>`
-            : `${icon('info', 15)}<span>Paying as <strong>${targetName}</strong>${seatLabel}. Your remaining amount due is <strong>${escapeHtml(formatPiastres(due.payableAmount))}</strong>, calculated automatically from approved expenses, verified payments, advances, and adjustments. Pending payments do not reduce your balance until an administrator verifies them.</span>`;
+          contextBox.innerHTML = `${icon('info', 15)}<span>Paying for your own account: <strong>${targetName}</strong>${seatLabel}. Your amount due is <strong>${escapeHtml(formatPiastres(due.payableAmount))}</strong>. It is credited to your own seat only after an administrator verifies the payment.</span>`;
         }
       } else {
         if (amountNote) amountNote.textContent = due.reason;
@@ -622,32 +603,16 @@ document.addEventListener('DOMContentLoaded', async () => {
       FIELD_MAP.forEach(({ key, input }) => clearFieldError(input(), key));
       dateInput.value = todayIso();
       methodSelect.value = 'cash';
-      if (isAdmin && memberSelect) {
-        const ownSeat = (state.users || []).find((user) =>
-          user.uid === profile.uid
-          && user.role === 'admin'
-          && user.active === true
-          && Number.isInteger(user.memberNumber)
-          && user.memberNumber >= 1
-          && user.memberNumber <= 10
-        );
-        memberSelect.value = ownSeat ? profile.uid : '';
-      }
       updateContext();
     }
 
     function openPaymentDialog() {
       if (!canRecordPayments) return;
-      refreshMemberOptions();
       resetForm();
       openDialog(dialog);
       window.setTimeout(() => amountInput?.focus(), 60);
     }
 
-    memberSelect?.addEventListener('change', () => {
-      clearFieldError(memberSelect, 'memberId');
-      updateContext();
-    });
     openDialogButton?.addEventListener('click', openPaymentDialog);
 
     proofBrowse?.addEventListener('click', (event) => {
@@ -695,7 +660,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       event.preventDefault();
       if (ui.submitting) return;
       hideFormError();
-      const targetUid = isAdmin ? (memberSelect?.value || '') : profile.uid;
+      const targetUid = profile.uid;
       const due = computeDue(targetUid);
       if (!due) {
         showFormError(['The ledger is still loading. Wait a moment and try again.']);
@@ -772,7 +737,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   const unsubscribers = [
     subscribeUsers((rows) => {
       state.users = Array.isArray(rows) ? rows : [];
-      refreshPaymentMemberOptions();
       refreshPaymentDue();
       renderList();
     }, showDataError),
