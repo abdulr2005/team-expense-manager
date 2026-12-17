@@ -211,6 +211,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       },
       {
         tone: 'kpi-amber',
+        icon: 'wallet',
+        tag: 'Owed to administrator',
+        label: 'Admin Reimbursement Due',
+        value: formatPiastres(f.adminPersonalAdvances),
+        meta: 'Approved personally paid purchases recorded by the admin',
+      },
+      {
+        tone: 'kpi-amber',
         icon: 'receipt',
         tag: 'Awaiting review',
         label: 'Pending Expenses',
@@ -328,7 +336,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (balancesFoot) {
       balancesFoot.innerHTML = `
         <strong>Outstanding from members:</strong> ${escapeHtml(formatPiastres(f.outstandingAmount))}
-        &nbsp;·&nbsp; <strong>Reimbursements due:</strong> ${escapeHtml(formatPiastres(f.reimbursementCredits))}
+        &nbsp;·&nbsp; <strong>Reimbursements due to members:</strong> ${escapeHtml(formatPiastres(f.reimbursementCredits))}
+        &nbsp;·&nbsp; <strong>Reimbursement due to admin:</strong> ${escapeHtml(formatPiastres(f.adminPersonalAdvances))}
         &nbsp;·&nbsp; <strong>Net ledger balance:</strong> ${escapeHtml(formatPiastres(f.netBalance))}
         <br />
         Payments = verified cash/transfer payments · Advances = approved personally paid purchases · Remaining = required share − payments − advances − credit adjustments.
@@ -610,6 +619,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         <div class="meter-row"><span>Verified payments received</span><strong>${escapeHtml(formatPiastres(f.totalVerifiedPayments))}</strong></div>
         <div class="meter-row"><span>Outstanding from members</span><strong>${escapeHtml(formatPiastres(f.outstandingAmount))}</strong></div>
         <div class="meter-row"><span>Reimbursements due to members</span><strong>${escapeHtml(formatPiastres(f.reimbursementCredits))}</strong></div>
+        <div class="meter-row"><span>Reimbursement due to administrator</span><strong>${escapeHtml(formatPiastres(f.adminPersonalAdvances))}</strong></div>
         <div class="meter-row"><span>Net ledger balance</span><strong>${escapeHtml(formatPiastres(f.netBalance))}</strong></div>
       </div>
       ${f.projectAdjustments !== 0 ? `<p class="helper-note" style="margin-top: 13px;">${icon('info', 15)}<span>Total project expenses include ${escapeHtml(formatSigned(f.projectAdjustments))} of posted project-total adjustments.</span></p>` : ''}

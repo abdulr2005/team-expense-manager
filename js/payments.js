@@ -55,6 +55,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (!ctx) return;
   const { profile } = ctx;
   const isMember = profile.role === 'member';
+  const isAdmin = profile.role === 'admin';
+  const canRecordPayments = isMember || isAdmin;
 
   const state = {
     payments: null,
@@ -77,7 +79,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const openDialogButton = document.getElementById('open-payment-dialog');
   const adminReviewLink = document.getElementById('payments-admin-review');
 
-  if (openDialogButton) openDialogButton.hidden = !isMember;
+  if (openDialogButton) openDialogButton.hidden = !canRecordPayments;
   if (adminReviewLink) adminReviewLink.hidden = isMember;
   if (mineWrap) mineWrap.hidden = !isMember;
 
@@ -229,9 +231,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         title: hasAny ? 'No payments match these filters' : 'No payments recorded yet',
         message: hasAny
           ? 'Try clearing the search, switching the status filter, or turning off “Only my payments”.'
-          : isMember
-            ? 'When you pay cash or transfer money toward your share, record it here with proof so an administrator can verify it.'
-            : 'Payments submitted by team members will appear here for verification on the Approvals page.',
+          : canRecordPayments
+            ? (isAdmin
+              ? 'Record a contribution received from a team member. Choose the member whose balance should receive the credit.'
+              : 'When you pay cash or transfer money toward your share, record it here with proof so an administrator can verify it.')
+            : 'No payment records are available for this account.',
       });
       return;
     }
@@ -361,9 +365,14 @@ document.addEventListener('DOMContentLoaded', async () => {
   const dialog = document.getElementById('payment-dialog');
   const form = document.getElementById('payment-form');
 
-  if (form && dialog && isMember) {
+  let refreshPaymentMemberOptions = () => {};
+  if (form && dialog && canRecordPayments) {
     const formError = document.getElementById('payment-form-error');
     const contextBox = document.getElementById('payment-context');
+    const memberField = document.getElementById('payment-member-field');
+    const memberSelect = document.getElementById('pay-member');
+    if (memberField) memberField.hidden = !isAdmin;
+    if (memberSelect) memberSelect.required = isAdmin;
     const amountInput = document.getElementById('pay-amount');
     const methodSelect = document.getElementById('pay-method');
     const dateInput = document.getElementById('pay-date');
@@ -379,6 +388,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const ui = { proofFile: null, proofUrl: null, submitting: false };
 
     const FIELD_MAP = [
+      { test: /team member|member/i, key: 'memberId', input: () => memberSelect },
       { test: /amount/i, key: 'amount', input: () => amountInput },
       { test: /payment method/i, key: 'paymentMethod', input: () => methodSelect },
       { test: /payment date/i, key: 'paymentDate', input: () => dateInput },
@@ -436,15 +446,39 @@ document.addEventListener('DOMContentLoaded', async () => {
       formError.scrollIntoView({ block: 'nearest' });
     }
 
+    function refreshMemberOptions() {
+      if (!memberSelect || !isAdmin) return;
+      const previous = memberSelect.value;
+      const activeMembers = (state.users || [])
+        .filter((user) => user.role === 'member' && user.active === true)
+        .slice()
+        .sort((a, b) => (Number(a.memberNumber) || 0) - (Number(b.memberNumber) || 0));
+      memberSelect.innerHTML = `<option value="">Choose a team member…</option>` + activeMembers
+        .map((member) => `<option value="${escapeHtml(member.uid)}">${escapeHtml(member.displayName || member.email || 'Team member')} · Seat #${escapeHtml(String(member.memberNumber || '—'))}</option>`)
+        .join('');
+      if (activeMembers.some((member) => member.uid === previous)) memberSelect.value = previous;
+      else memberSelect.value = '';
+      updateContext();
+    }
+
+    refreshPaymentMemberOptions = refreshMemberOptions;
+
     function updateContext() {
       if (!contextBox) return;
+      const targetUid = isAdmin ? (memberSelect?.value || '') : profile.uid;
+      const target = isAdmin
+        ? (state.users || []).find((user) => user.uid === targetUid)
+        : profile;
+      if (!targetUid || !target) {
+        contextBox.innerHTML = `${icon('info', 15)}<span>Choose the active team member whose contribution this payment records. The selected member receives the credit only after an administrator verifies it.</span>`;
+        return;
+      }
       const verified = (state.payments || [])
-        .filter((p) => p.memberId === profile.uid && p.status === 'verified')
-        .reduce((total, p) => total + (Number.isInteger(p.amount) ? p.amount : 0), 0);
-      contextBox.innerHTML = `
-        ${icon('info', 15)}
-        <span>Paying as <strong>${escapeHtml(profile.displayName || profile.email || 'Team member')}</strong>. You currently have ${escapeHtml(formatPiastres(verified))} in verified payments. Pending payments do not reduce your balance until an administrator verifies them.</span>
-      `;
+        .filter((payment) => payment.memberId === targetUid && payment.status === 'verified')
+        .reduce((total, payment) => total + (Number.isInteger(payment.amount) ? payment.amount : 0), 0);
+      contextBox.innerHTML = isAdmin
+        ? `${icon('info', 15)}<span>Recording a payment for <strong>${escapeHtml(target.displayName || target.email || 'Team member')}</strong>. You are recording it as administrator; the member receives credit only after verification.</span>`
+        : `${icon('info', 15)}<span>Paying as <strong>${escapeHtml(target.displayName || target.email || 'Team member')}</strong>. You currently have ${escapeHtml(formatPiastres(verified))} in verified payments. Pending payments do not reduce your balance until an administrator verifies them.</span>`;
     }
 
     function resetProofPreview() {
@@ -496,16 +530,22 @@ document.addEventListener('DOMContentLoaded', async () => {
       FIELD_MAP.forEach(({ key, input }) => clearFieldError(input(), key));
       dateInput.value = todayIso();
       methodSelect.value = 'cash';
+      if (isAdmin && memberSelect) memberSelect.value = '';
       updateContext();
     }
 
     function openPaymentDialog() {
-      if (!isMember) return;
+      if (!canRecordPayments) return;
+      refreshMemberOptions();
       resetForm();
       openDialog(dialog);
       window.setTimeout(() => amountInput?.focus(), 60);
     }
 
+    memberSelect?.addEventListener('change', () => {
+      clearFieldError(memberSelect, 'memberId');
+      updateContext();
+    });
     openDialogButton?.addEventListener('click', openPaymentDialog);
 
     proofBrowse?.addEventListener('click', (event) => {
@@ -555,7 +595,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       hideFormError();
       const amountRaw = amountInput.value.trim();
       const draft = {
-        memberId: profile.uid,
+        memberId: isAdmin ? (memberSelect?.value || '') : profile.uid,
         amount: amountRaw === '' ? NaN : parsePiastres(amountRaw),
         paymentMethod: methodSelect.value,
         paymentDate: dateInput.value,
@@ -613,6 +653,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const unsubscribers = [
     subscribeUsers((rows) => {
       state.users = Array.isArray(rows) ? rows : [];
+      refreshPaymentMemberOptions();
       renderList();
     }, showDataError),
     subscribePayments((rows) => {

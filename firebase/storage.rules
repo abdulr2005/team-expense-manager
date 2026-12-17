@@ -9,8 +9,9 @@ rules_version = '2';
 //   proofs/{ownerUid}/{paymentId}/{fileName}
 //
 //  * read   : active owner or active administrator only
-//  * create : active MEMBERS only, inside their own folder, JPG/PNG/WEBP,
-//             non-empty, 10 MB or smaller (administrators cannot upload)
+//  * create : active users may upload their own receipts; administrators may
+//             upload payment proof into a credited member's folder, JPG/PNG/WEBP,
+//             non-empty, 10 MB or smaller
 //  * update : never
 //  * delete : never (files are retained as financial evidence)
 //
@@ -44,6 +45,12 @@ service firebase.storage {
       return isActive() && firestore.get(userDocPath(request.auth.uid)).data.role == 'member';
     }
 
+    function isActiveMember(uid) {
+      return firestore.exists(userDocPath(uid))
+        && firestore.get(userDocPath(uid)).data.active == true
+        && firestore.get(userDocPath(uid)).data.role == 'member';
+    }
+
     function canRead(ownerId) {
       return isActive() && (request.auth.uid == ownerId || isAdmin());
     }
@@ -60,14 +67,20 @@ service firebase.storage {
     // administrator already reviewed (same path, new bytes).
     match /receipts/{ownerId}/{expenseId}/{fileName} {
       allow read: if canRead(ownerId);
-      allow create: if resource == null && isMember() && request.auth.uid == ownerId && isAllowedImage();
+      allow create: if resource == null && isActive() && request.auth.uid == ownerId && isAllowedImage();
       allow update, delete: if false;
     }
 
     // Payment proofs
     match /proofs/{ownerId}/{paymentId}/{fileName} {
       allow read: if canRead(ownerId);
-      allow create: if resource == null && isMember() && request.auth.uid == ownerId && isAllowedImage();
+      allow create: if resource == null
+        && isActive()
+        && (
+          (isMember() && request.auth.uid == ownerId)
+          || (isAdmin() && isActiveMember(ownerId))
+        )
+        && isAllowedImage();
       allow update, delete: if false;
     }
 

@@ -10,6 +10,8 @@ rules_version = '2';
 //    No client can create or delete user documents, and role/email/active are
 //    immutable except through the narrow administrator member-management path.
 //  * Active members may submit PENDING expenses and payments in their own name.
+//  * Active administrators may also submit expenses in their own name and record
+//    payments on behalf of an active member seat.
 //  * Only active administrators review submissions, verify payments, append
 //    adjustments, manage members, rename the project, and read the audit log.
 //  * Submitted financial records are immutable. Review only transitions a
@@ -143,10 +145,10 @@ service cloud.firestore {
 
       allow read: if isActive();
 
-      // Only active MEMBERS create expenses. The record must be complete,
-      // arithmetically consistent (total = subtotal + tax − discount), PENDING,
-      // and owned by the signed-in member. Administrators cannot submit.
-      allow create: if isMember()
+      // Any active member or administrator may create a PENDING expense in
+      // their own name. Personal advances paid by an administrator are tracked
+      // separately from the ten member-seat balances in the calculation layer.
+      allow create: if isActive()
         && request.resource.data.keys().hasAll(requiredKeys())
         && request.resource.data.keys().hasOnly(requiredKeys().concat(ocrKeyNames()))
         && request.resource.data.createdBy == request.auth.uid
@@ -208,16 +210,26 @@ service cloud.firestore {
     match /payments/{paymentId} {
 
       function requiredKeys() {
-        return ['memberId', 'amount', 'paymentMethod', 'paymentDate', 'proofPath',
+        return ['memberId', 'recordedBy', 'amount', 'paymentMethod', 'paymentDate', 'proofPath',
                 'status', 'createdAt'];
       }
 
       allow read: if isActive();
 
-      allow create: if isMember()
+      // Members submit payments for their own seat. Administrators may record
+      // a payment received from an active member and credit that member's seat.
+      allow create: if isActive()
         && request.resource.data.keys().hasAll(requiredKeys())
         && request.resource.data.keys().hasOnly(requiredKeys())
-        && request.resource.data.memberId == request.auth.uid
+        && request.resource.data.memberId is string
+        && request.resource.data.recordedBy == request.auth.uid
+        && (
+          (isMember() && request.resource.data.memberId == request.auth.uid)
+          || (isAdmin()
+            && exists(userPath(request.resource.data.memberId))
+            && get(userPath(request.resource.data.memberId)).data.role == 'member'
+            && get(userPath(request.resource.data.memberId)).data.active == true)
+        )
         && request.resource.data.amount is int
         && request.resource.data.amount > 0
         && request.resource.data.paymentMethod in ['cash', 'bank_transfer', 'instapay', 'mobile_wallet', 'other']
@@ -225,7 +237,7 @@ service cloud.firestore {
         && request.resource.data.proofPath is string
         && (request.resource.data.proofPath == ''
           || request.resource.data.proofPath.matches(
-               '^proofs/' + request.auth.uid + '/' + paymentId + '/[A-Za-z0-9._-]+[.](jpg|jpeg|png|webp)$'))
+               '^proofs/' + request.resource.data.memberId + '/' + paymentId + '/[A-Za-z0-9._-]+[.](jpg|jpeg|png|webp)$'))
         && request.resource.data.status == 'pending'
         && request.resource.data.createdAt == request.time;
 
@@ -329,8 +341,9 @@ service cloud.firestore {
     // -----------------------------------------------------------------------
     // auditLogs/{logId}
     // -----------------------------------------------------------------------
-    // Append-only. Administrators read; active members only create submission
-    // entries; administrators create review, adjustment, member and settings
+    // Append-only. Administrators read. Members create their own submissions;
+    // administrators create their own expense submissions, record payments on
+    // behalf of active member seats, and create review/adjustment/member/settings
     // entries. actorId/actorRole must match the authenticated caller.
     //
     // Deterministic IDs written by the app:
@@ -384,7 +397,17 @@ service cloud.firestore {
         return isAdmin()
           && request.resource.data.actorRole == 'admin'
           && (
-            (request.resource.data.action == 'expense.approved'
+            (request.resource.data.action == 'expense.submitted'
+              && logId == 'expense_' + request.resource.data.targetId + '_submitted'
+              && existsAfter(/databases/$(database)/documents/expenses/$(request.resource.data.targetId))
+              && getAfter(/databases/$(database)/documents/expenses/$(request.resource.data.targetId)).data.createdBy == request.auth.uid
+              && getAfter(/databases/$(database)/documents/expenses/$(request.resource.data.targetId)).data.status == 'pending')
+            || (request.resource.data.action == 'payment.submitted'
+              && logId == 'payment_' + request.resource.data.targetId + '_submitted'
+              && existsAfter(/databases/$(database)/documents/payments/$(request.resource.data.targetId))
+              && getAfter(/databases/$(database)/documents/payments/$(request.resource.data.targetId)).data.recordedBy == request.auth.uid
+              && getAfter(/databases/$(database)/documents/payments/$(request.resource.data.targetId)).data.status == 'pending')
+            || (request.resource.data.action == 'expense.approved'
               && logId == 'expense_' + request.resource.data.targetId + '_approved'
               && exists(/databases/$(database)/documents/expenses/$(request.resource.data.targetId))
               && get(/databases/$(database)/documents/expenses/$(request.resource.data.targetId)).data.status == 'pending')

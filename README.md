@@ -6,13 +6,13 @@ A static, client-side **Team Expense Manager** for exactly **10 team members + 1
 
 ## ✨ Features
 
-- **Role-based access**: Admin (full oversight, reviews, member management, reports, audit) vs Member (dashboard, expenses, payments, invoice scan, profile).
+- **Role-based access**: Admin (dashboard, expense submission with receipts/OCR, recording payments on behalf of a selected member, reviews, member management, reports, audit) and Member (dashboard, own expenses/payments, invoice scan, profile).
 - **Integer-piastre financial engine**: All amounts in EGP piastres (1 EGP = 100 piastres). Equal split among 10 member seats with first `total % 10` seats receiving +1 piastre.
 - **OCR invoice scanning**: Camera capture or JPG/PNG/WEBP upload → Tesseract.js (English + Arabic) → structured extraction (store, invoice number, date, line items, totals) → **mandatory human verification** with arithmetic validation (`qty × unit = lineTotal`, `Σlines = subtotal`, `subtotal + tax − discount = total`).
 - **Immutable financial records**: Approved expenses/verified payments are never edited. Corrections/reversals append `adjustments` documents. Audit log is append-only.
 - **Real-time dashboards**: KPI cards, member balance table, recent transactions, approval notifications via Firestore `onSnapshot` listeners.
 - **Professional responsive UI**: Sidebar navigation, summary cards, responsive tables, modals, invoice preview, OCR progress, status badges.
-- **Security-first**: Server-enforced Firestore + Storage rules; active membership required; members create only own pending submissions; only admins review; no deletes; receipts/proofs private to owner + admin.
+- **Security-first**: Server-enforced Firestore + Storage rules; active membership required; members create their own pending submissions; administrators may submit their own expenses and record payments for active member seats; administrators review submissions; no deletes; receipts/proofs private to the owner and administrators.
 - **Zero build step**: Runs directly from `file://` or any static host (GitHub Pages, Netlify, Vercel, Firebase Hosting).
 
 ---
@@ -90,9 +90,9 @@ All amounts are **integer piastres** (1 EGP = 100 piastres). No floating-point m
 ### Reconciliation Invariants
 
 - `Total Project Expenses = Σ Approved Expenses + Project-level Adjustments`
-- `Total Personal Advances = Σ Approved Personal Expenses + Credit Adjustments`
-- `Σ Member Credits = Total Verified Payments + Total Personal Advances`
-- `Σ Remaining Balances = Total Project Expenses − Total Verified Payments − Total Personal Advances`
+- `Admin Reimbursement Due = Σ Approved Personal Expenses created by the administrator`
+- `Member Credits = Verified Payments + Approved Personal Expenses created by that member + Member Credit Adjustments`
+- `Σ Remaining Member Balances = Total Project Expenses − Σ Member Credits`
 
 All verified in `js/calculations.js` → `calculateFinancials()` returning `{ reconciliationOk, unassignedShare, rosterComplete, activeMemberCount, memberSeatCount }`.
 
@@ -105,10 +105,10 @@ All verified in `js/calculations.js` → `calculateFinancials()` returning `{ re
 | Collection | Create | Read | Update | Delete |
 |------------|--------|------|--------|--------|
 | `users/{uid}` | ❌ (provisioned in Console) | ✅ Active users | ✅ Self: `displayName`; Admin: `displayName, active, memberNumber` on members | ❌ |
-| `expenses/{id}` | ✅ Member: pending, own `createdBy`, valid math | ✅ Active users | ✅ Admin: single pending→approved/rejected + review fields | ❌ |
-| `payments/{id}` | ✅ Member: pending, own `memberId`, positive int | ✅ Active users | ✅ Admin: single pending→verified/rejected + review fields | ❌ |
+| `expenses/{id}` | ✅ Active member/admin: pending, own `createdBy`, valid math | ✅ Active users | ✅ Admin: single pending→approved/rejected + review fields | ❌ |
+| `payments/{id}` | ✅ Member: own seat; Admin: active member seat with `recordedBy` audit | ✅ Active users | ✅ Admin: single pending→verified/rejected + review fields | ❌ |
 | `adjustments/{id}` | ✅ Admin only (manual/correction/reversal) | ✅ Active users | ❌ | ❌ |
-| `auditLogs/{id}` | ✅ Member: own submissions (deterministic ID); Admin: reviews, adjustments, member updates, settings (deterministic IDs) | ✅ Admin only | ❌ | ❌ |
+| `auditLogs/{id}` | ✅ Member submissions; Admin submissions, payment entry, reviews, adjustments, member updates, settings (deterministic IDs) | ✅ Admin only | ❌ | ❌ |
 | `projectSettings/global` | ❌ | ✅ Active users (global only) | ✅ Admin only (fixed schema) | ❌ |
 
 **Key helpers**: `isActive()` → `exists(/databases/.../users/$(uid)) && get(...).data.active == true`; `isAdmin()` → `isActive() && get(...).data.role == 'admin'`.
@@ -117,8 +117,8 @@ All verified in `js/calculations.js` → `calculateFinancials()` returning `{ re
 
 | Path | Read | Create | Update/Delete |
 |------|------|--------|---------------|
-| `receipts/{ownerId}/{expenseId}/{fileName}` | Owner or Admin (if `users/{ownerId}.active`) | Owner only, `resource == null` (no overwrite), `image/jpeg|png|webp`, ≤10 MB | ❌ |
-| `proofs/{ownerId}/{paymentId}/{fileName}` | Owner or Admin (if `users/{ownerId}.active`) | Owner only, `resource == null`, `image/jpeg|png|webp`, ≤10 MB | ❌ |
+| `receipts/{ownerId}/{expenseId}/{fileName}` | Owner or Admin (if `users/{ownerId}.active`) | Active owner, `resource == null` (no overwrite), `image/jpeg|png|webp`, ≤10 MB | ❌ |
+| `proofs/{ownerId}/{paymentId}/{fileName}` | Owner or Admin (if `users/{ownerId}.active`) | Member self-upload or Admin for an active member seat, `resource == null`, `image/jpeg|png|webp`, ≤10 MB | ❌ |
 | Other paths | ❌ | ❌ | ❌ |
 
 ---

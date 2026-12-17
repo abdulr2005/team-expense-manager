@@ -12,7 +12,7 @@ export const PAGES = Object.freeze({
   dashboard: { title: 'Dashboard', roles: ['admin', 'member'] },
   expenses: { title: 'Expenses', roles: ['admin', 'member'] },
   payments: { title: 'Payments', roles: ['admin', 'member'] },
-  'invoice-scan': { title: 'Invoice Scan', roles: ['member'] },
+  'invoice-scan': { title: 'Invoice Scan', roles: ['admin', 'member'] },
   members: { title: 'Members', roles: ['admin', 'member'] },
   approvals: { title: 'Approvals', roles: ['admin'] },
   profile: { title: 'Profile', roles: ['admin', 'member'] },
@@ -25,7 +25,7 @@ export const NAV_SECTIONS = Object.freeze([
       { id: 'dashboard', label: 'Dashboard', href: 'dashboard.html', icon: 'grid', roles: ['admin', 'member'] },
       { id: 'expenses', label: 'Expenses', href: 'expenses.html', icon: 'receipt', roles: ['admin', 'member'] },
       { id: 'payments', label: 'Payments', href: 'payments.html', icon: 'wallet', roles: ['admin', 'member'] },
-      { id: 'invoice-scan', label: 'Invoice Scan', href: 'invoice-scan.html', icon: 'scan', roles: ['member'] },
+      { id: 'invoice-scan', label: 'Invoice Scan', href: 'invoice-scan.html', icon: 'scan', roles: ['admin', 'member'] },
     ],
   },
   {
@@ -59,17 +59,17 @@ export function isMember(profile) {
   return isActiveProfile(profile) && profile.role === 'member';
 }
 
-/** Only active members submit expenses and payments (enforced by Rules). */
+/** Active administrators and members can create submissions; rules enforce the same boundary. */
 export function canSubmitExpense(profile) {
-  return isMember(profile);
+  return isActiveProfile(profile);
 }
 
 export function canSubmitPayment(profile) {
-  return isMember(profile);
+  return isActiveProfile(profile);
 }
 
 export function canScanInvoices(profile) {
-  return isMember(profile);
+  return isActiveProfile(profile);
 }
 
 export function canReviewSubmissions(profile) {

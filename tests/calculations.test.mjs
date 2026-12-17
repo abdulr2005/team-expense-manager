@@ -340,6 +340,25 @@ test('calculateFinancials distributes rounding piastres and handles an incomplet
   assert.equal(partial.activeMemberCount, 8);
 });
 
+test('administrator personal advances are tracked separately from the ten member seats', () => {
+  const admin = { uid: 'admin', displayName: 'Admin', role: 'admin', active: true, memberNumber: 0 };
+  const members = [admin, ...makeMembers(10)];
+  const expenses = [
+    { status: 'approved', totalAmount: 12500, paymentSource: 'personal', createdBy: 'admin' },
+    { status: 'approved', totalAmount: 7500, paymentSource: 'shared', createdBy: 'admin' },
+    { status: 'pending', totalAmount: 9000, paymentSource: 'personal', createdBy: 'admin' },
+    { status: 'approved', totalAmount: 3000, paymentSource: 'personal', createdBy: 'm1' },
+  ];
+
+  const f = calculateFinancials({ expenses, payments: [], adjustments: [], members });
+
+  assert.equal(f.adminPersonalAdvances, 12500);
+  assert.equal(f.totalPersonalAdvances, 15500);
+  assert.equal(f.memberRows.length, 10);
+  assert.equal(f.memberRows.some((row) => row.memberId === 'admin'), false);
+  assert.equal(f.memberRows.find((row) => row.memberId === 'm1').advances, 3000);
+});
+
 test('calculateFinancials excludes admins from member rows and sorts by memberNumber', () => {
   const members = [
     { uid: 'admin', displayName: 'Admin', role: 'admin', active: true, memberNumber: 0 },

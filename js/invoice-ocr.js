@@ -1,5 +1,5 @@
 /**
- * Invoice Scan (members only).
+ * Invoice Scan (active members and administrators).
  *
  * OCR runs entirely in the browser with Tesseract.js 7 (loaded on demand as an
  * ES module from jsDelivr). The extracted draft pre-fills a review form shown

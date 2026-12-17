@@ -92,6 +92,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (!ctx) return;
   const { profile } = ctx;
   const isMember = profile.role === 'member';
+  const canSubmitExpenses = profile.role === 'admin' || isMember;
 
   // -------------------------------------------------------------------------
   // List rendering
@@ -118,8 +119,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   const scanLink = document.getElementById('expenses-scan-link');
   const adminReviewLink = document.getElementById('expenses-admin-review');
 
-  if (openDialogButton) openDialogButton.hidden = !isMember;
-  if (scanLink) scanLink.hidden = !isMember;
+  if (openDialogButton) openDialogButton.hidden = !canSubmitExpenses;
+  if (scanLink) scanLink.hidden = !canSubmitExpenses;
   if (adminReviewLink) adminReviewLink.hidden = isMember;
   if (mineWrap) mineWrap.hidden = !isMember;
 
@@ -254,9 +255,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         title: hasAny ? 'No expenses match these filters' : 'No expenses yet',
         message: hasAny
           ? 'Try clearing the search, switching the status filter, or unticking “Only my submissions”.'
-          : isMember
-            ? 'Submit your first project purchase, or scan an invoice to extract its fields automatically.'
-            : 'When team members submit expenses they will appear here for review on the Approvals page.',
+          : canSubmitExpenses
+            ? 'Submit a project purchase or scan an invoice. It will stay pending until an administrator reviews it.'
+            : 'No expense records are available for this account.',
       });
       return;
     }
@@ -391,7 +392,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const dialog = document.getElementById('expense-dialog');
   const form = document.getElementById('expense-form');
 
-  if (form && dialog && isMember) {
+  if (form && dialog && canSubmitExpenses) {
     const formError = document.getElementById('expense-form-error');
     const supplierInput = document.getElementById('exp-supplier');
     const categorySelect = document.getElementById('exp-category');
@@ -725,7 +726,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function openExpenseDialog() {
-      if (!isMember) return;
+      if (!canSubmitExpenses) return;
       resetExpenseForm();
       openDialog(dialog);
       window.setTimeout(() => supplierInput?.focus(), 60);
