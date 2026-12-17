@@ -13,7 +13,7 @@ A static, client-side **Team Expense Manager** for exactly **10 financial seats:
 - **Immutable financial records**: Approved expenses/verified payments are never edited. Corrections/reversals append `adjustments` documents. Audit log is append-only.
 - **Real-time dashboards**: KPI cards, member balance table, recent transactions, approval notifications via Firestore `onSnapshot` listeners.
 - **Professional responsive UI**: Sidebar navigation, summary cards, responsive tables, modals, invoice preview, OCR progress, status badges.
-- **Security-first**: Server-enforced Firestore + Storage rules; active membership required; members create their own pending submissions; administrators may also submit their own expenses and record payments for active seats (including their own seat); administrators review submissions; no deletes; receipts/proofs private to the owner and administrators.
+- **Security-first**: Server-enforced Firestore + Storage rules; active membership required; every participant (including the administrator) submits their own pending expenses and payments; administrators review submissions and manage the project; no deletes; receipts/proofs private to the owner and administrators.
 - **Zero build step**: Runs directly from `file://` or any static host (GitHub Pages, Netlify, Vercel, Firebase Hosting).
 
 ---
@@ -89,11 +89,12 @@ All amounts are **integer piastres** (1 EGP = 100 piastres). No floating-point m
 | **Remaining < 0** | The seat is **due reimbursement** |
 | **Shared-funded purchases** | Count toward project total, **not** personal credit |
 
-The administrator is one of the ten seat holders: their `users/{uid}.memberNumber` (1–10) gives them exactly one share, one set of advances, and one balance — never an extra 11th share. Role (`admin`) and seat (1–10) are independent concepts.
+The administrator is one of the ten seat holders: their `users/{uid}.memberNumber` (1–10) gives them exactly one share, one set of advances, and one balance — never an extra 11th share. Role (`admin`) and seat (1–10) are independent concepts. When the administrator pays, the payment form targets their own UID automatically; it never asks them to choose another person.
 
 ### Automatic Payment Amount Policy
 
-- The payment form always retrieves the seat's current **Remaining Amount Due** and populates it as a **read-only** field. Manual amount entry is removed.
+- Every signed-in participant, including the administrator, submits payment for their **own UID/seat only**. There is no recipient selector in the payment form. It retrieves the signed-in seat's **Remaining Amount Due** and displays it as a **read-only** field.
+- A payment is always credited to the signed-in person's own UID/seat; neither a member nor an administrator can choose another person's `memberId`. Firestore enforces `memberId == request.auth.uid`.
 - A payment is accepted only when `amount === Remaining Amount Due`. Lower and higher amounts are rejected by the form, re-validated in `js/database.js` (`submitPayment`) before the document is written, and unit-tested in `tests/calculations.test.mjs`.
 - Partial payments are not supported. Each verified payment settles the full remaining amount for that seat, and the next payment (after a later expense is approved) is recalculated from scratch.
 - A seat that already has a payment awaiting verification is blocked from submitting another one, so verified payments can never exceed the amount due.
@@ -118,7 +119,7 @@ All verified in `js/calculations.js` → `calculateFinancials()` returning `{ re
 |------------|--------|------|--------|--------|
 | `users/{uid}` | ❌ (provisioned in Console) | ✅ Active users | ✅ Self: `displayName`; Admin: own seat number; Admin: `displayName, active, memberNumber` on other member seats | ❌ |
 | `expenses/{id}` | ✅ Active member/admin: pending, own `createdBy`, valid math | ✅ Active users | ✅ Admin: single pending→approved/rejected + review fields | ❌ |
-| `payments/{id}` | ✅ Member: own seat; Admin: any active member seat or their own admin seat, with `recordedBy` audit (amount must equal the system-calculated due — app layer) | ✅ Active users | ✅ Admin: single pending→verified/rejected + review fields | ❌ |
+| `payments/{id}` | ✅ Member/Admin: own active assigned seat only; `memberId = request.auth.uid` and `recordedBy = request.auth.uid` (amount equals system-calculated due — app layer) | ✅ Active users | ✅ Admin: single pending→verified/rejected + review fields | ❌ |
 | `adjustments/{id}` | ✅ Admin only for any assigned financial seat (manual/correction/reversal) | ✅ Active users | ❌ | ❌ |
 | `auditLogs/{id}` | ✅ Member submissions; Admin submissions, payment entry, reviews, adjustments, member updates, settings (deterministic IDs) | ✅ Admin only | ❌ | ❌ |
 | `projectSettings/global` | ❌ | ✅ Active users (global only) | ✅ Admin only (fixed schema) | ❌ |
@@ -132,7 +133,7 @@ All verified in `js/calculations.js` → `calculateFinancials()` returning `{ re
 | Path | Read | Create | Update/Delete |
 |------|------|--------|---------------|
 | `receipts/{ownerId}/{expenseId}/{fileName}` | Owner or Admin (if `users/{ownerId}.active`) | Active owner, `resource == null` (no overwrite), `image/jpeg|png|webp`, ≤10 MB | ❌ |
-| `proofs/{ownerId}/{paymentId}/{fileName}` | Owner or Admin (if `users/{ownerId}.active`) | Member self-upload or Admin for an active member seat / own active admin seat, `resource == null`, `image/jpeg|png|webp`, ≤10 MB | ❌ |
+| `proofs/{ownerId}/{paymentId}/{fileName}` | Owner or Admin reads; each participant uploads only to their own assigned seat, `resource == null`, `image/jpeg|png|webp`, ≤10 MB | ❌ |
 | Other paths | ❌ | ❌ | ❌ |
 
 ---
