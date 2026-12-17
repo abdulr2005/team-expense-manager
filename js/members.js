@@ -137,7 +137,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       {
         tone: 'tile-green',
         icon: 'userCheck',
-        label: 'Active member seats',
+        label: 'Active financial seats',
         value: `${activeMembers} of 10`,
       },
       {
@@ -192,7 +192,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     if (!financials.reconciliationOk) {
       items.push(
-        `<strong>Reconciliation warning.</strong> Member credits and remaining balances do not reconcile with the ledger. Review the records before relying on these figures.`
+        `<strong>Reconciliation warning.</strong> Seat-holder credits and remaining balances do not reconcile with the ledger. Review the records before relying on these figures.`
       );
     }
     if (items.length === 0) {
