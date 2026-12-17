@@ -231,9 +231,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         title: hasAny ? 'No payments match these filters' : 'No payments recorded yet',
         message: hasAny
           ? 'Try clearing the search, switching the status filter, or turning off “Only my payments”.'
-          : isMember
-            ? 'When you pay cash or transfer money toward your share, record it here with proof so an administrator can verify it.'
-            : 'Payments submitted by team members will appear here for verification on the Approvals page.',
+          : canRecordPayments
+            ? (isAdmin
+              ? 'Record a contribution received from a team member. Choose the member whose balance should receive the credit.'
+              : 'When you pay cash or transfer money toward your share, record it here with proof so an administrator can verify it.')
+            : 'No payment records are available for this account.',
       });
       return;
     }
@@ -456,6 +458,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         .join('');
       if (activeMembers.some((member) => member.uid === previous)) memberSelect.value = previous;
       else memberSelect.value = '';
+      updateContext();
     }
 
     refreshPaymentMemberOptions = refreshMemberOptions;
