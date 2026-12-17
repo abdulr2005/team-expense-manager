@@ -526,10 +526,6 @@ export function calculateFinancials({
     .filter((a) => a?.affectsProjectTotal === true && a?.affectsMemberCredit === true)
     .reduce((sum, a) => sum + safeInt(a.amount), 0);
   const totalPersonalAdvances = personalExpenseAdvances + personalAdvanceAdjustments;
-  const adminIds = new Set(members.filter((member) => member?.role === 'admin').map((member) => member.uid));
-  const adminPersonalAdvances = approvedExpenses
-    .filter((expense) => expense?.paymentSource === 'personal' && adminIds.has(expense?.createdBy))
-    .reduce((sum, expense) => sum + safeInt(expense.totalAmount), 0);
 
   const totalCreditAdjustments = adjustments
     .filter((a) => a?.affectsMemberCredit === true)
@@ -538,14 +534,23 @@ export function calculateFinancials({
   const pendingExpenseTotal = pendingExpenses.reduce((sum, e) => sum + safeInt(e.totalAmount), 0);
   const pendingPaymentTotal = pendingPayments.reduce((sum, p) => sum + safeInt(p.amount), 0);
 
+  // A seat belongs to a person, not to a role. The administrator is one of
+  // the ten participants when their users/{uid}.memberNumber is 1–10.
   const memberSeats = members
-    .filter((m) => m?.role === 'member')
+    .filter((m) =>
+      ['admin', 'member'].includes(m?.role)
+      && Number.isInteger(m?.memberNumber)
+      && m.memberNumber >= 1
+      && m.memberNumber <= teamSize
+    )
     .slice()
     .sort(memberSort);
 
-  const memberRows = memberSeats.map((member, index) => {
-    const slot = index + 1;
-    const share = slot <= teamSize ? calculateMemberShare(totalExpenses, slot, teamSize) : 0;
+  const memberRows = memberSeats.map((member) => {
+    // Use the assigned seat number, not the array position, so an empty seat
+    // never shifts another person's share onto the wrong account.
+    const slot = member.memberNumber;
+    const share = calculateMemberShare(totalExpenses, slot, teamSize);
     const memberPayments = verifiedPayments
       .filter((p) => p?.memberId === member.uid)
       .reduce((sum, p) => sum + safeInt(p.amount), 0);
@@ -595,7 +600,6 @@ export function calculateFinancials({
     personalExpenseAdvances,
     personalAdvanceAdjustments,
     totalPersonalAdvances,
-    adminPersonalAdvances,
     totalCreditAdjustments,
     pendingExpenses: pendingExpenses.length,
     pendingExpenseTotal,
