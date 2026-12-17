@@ -45,10 +45,13 @@ service firebase.storage {
       return isActive() && firestore.get(userDocPath(request.auth.uid)).data.role == 'member';
     }
 
-    function isActiveMember(uid) {
+    function isAssignedSeat(uid) {
       return firestore.exists(userDocPath(uid))
         && firestore.get(userDocPath(uid)).data.active == true
-        && firestore.get(userDocPath(uid)).data.role == 'member';
+        && firestore.get(userDocPath(uid)).data.role in ['admin', 'member']
+        && firestore.get(userDocPath(uid)).data.memberNumber is int
+        && firestore.get(userDocPath(uid)).data.memberNumber >= 1
+        && firestore.get(userDocPath(uid)).data.memberNumber <= 10;
     }
 
     function canRead(ownerId) {
@@ -78,7 +81,12 @@ service firebase.storage {
         && isActive()
         && (
           (isMember() && request.auth.uid == ownerId)
-          || (isAdmin() && isActiveMember(ownerId))
+          || (isAdmin()
+            && isAssignedSeat(ownerId)
+            && (
+              firestore.get(userDocPath(ownerId)).data.role == 'member'
+              || ownerId == request.auth.uid
+            ))
         )
         && isAllowedImage();
       allow update, delete: if false;
