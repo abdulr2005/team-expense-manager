@@ -99,6 +99,15 @@
         <div id="payment-form-error" class="form-alert form-alert-error" role="alert" tabindex="-1" hidden></div>
         <div id="payment-context" class="helper-note" style="margin-bottom: 16px;"></div>
 
+        <div class="field span-2" id="payment-member-field" hidden>
+          <label for="pay-member">Credit this team member <span class="req" aria-hidden="true">*</span></label>
+          <select id="pay-member" name="memberId">
+            <option value="">Choose a team member…</option>
+          </select>
+          <p class="field-hint">Administrators record a contribution on behalf of the selected member. The member receives credit only after verification.</p>
+          <p class="field-error" data-error-for="memberId" hidden></p>
+        </div>
+
         <div class="form-grid">
           <div class="field">
             <label for="pay-amount">Amount paid (EGP) <span class="req" aria-hidden="true">*</span></label>
