@@ -10,7 +10,7 @@ import {
   subscribePayments,
   subscribeUsers,
   validateAttachmentFile,
-} from './database.js';
+} from './database.js?v=seat20261217';
 import {
   PAYMENT_METHODS,
   formatPiastres,
@@ -18,7 +18,7 @@ import {
   piastresToInput,
   todayIso,
   validatePaymentDraft,
-} from './calculations.js';
+} from './calculations.js?v=seat20261217';
 import {
   avatarHtml,
   closeDialog,
