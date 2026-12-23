@@ -37,7 +37,7 @@ import {
   subscribeUsers,
   updateOwnProfile,
   updateProjectSettings,
-} from './database.js?v=share20261217';
+} from './database.js?v=supabase20261223';
 import {
   avatarHtml,
   closeDialog,

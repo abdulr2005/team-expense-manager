@@ -10,7 +10,7 @@ import {
   subscribeExpenses,
   subscribeUsers,
   validateAttachmentFile,
-} from './database.js?v=share20261217';
+} from './database.js?v=supabase20261223';
 import {
   EXPENSE_CATEGORIES,
   PAYMENT_SOURCES,

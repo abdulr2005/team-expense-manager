@@ -1,6 +1,6 @@
 # TeamLedger — Team Expense Manager
 
-A static, client-side **Team Expense Manager** for exactly **10 financial seats: 1 administrator + 9 members**, built with **HTML5, CSS3, vanilla JavaScript (ES modules)**, **Firebase Web SDK** (Auth, Firestore, Storage), **Firebase Security Rules**, and **Tesseract.js** for OCR. Deployable on **GitHub Pages** — no backend server required.
+A static, client-side **Team Expense Manager** for exactly **10 financial seats: 1 administrator + 9 members**, built with **HTML5, CSS3, vanilla JavaScript (ES modules)**, **Firebase Auth + Firestore**, **Supabase Storage** for private receipts/proofs (using Firebase ID tokens), **Firestore Security Rules**, **Supabase Storage RLS**, and **Tesseract.js** for OCR. Deployable on **GitHub Pages** — no custom backend server required.
 
 ---
 
@@ -13,7 +13,7 @@ A static, client-side **Team Expense Manager** for exactly **10 financial seats:
 - **Immutable financial records**: Approved expenses/verified payments are never edited. Corrections/reversals append `adjustments` documents. Audit log is append-only.
 - **Real-time dashboards**: KPI cards, member balance table, recent transactions, approval notifications via Firestore `onSnapshot` listeners.
 - **Professional responsive UI**: Sidebar navigation, summary cards, responsive tables, modals, invoice preview, OCR progress, status badges.
-- **Security-first**: Server-enforced Firestore + Storage rules; active membership required; every participant (including the administrator) submits their own pending expenses and payments; administrators review submissions and manage the project; no deletes; receipts/proofs private to the owner and administrators.
+- **Security-first**: Firestore Security Rules protect ledger records; Supabase Storage RLS protects private receipts/proofs; active membership and Firebase-issued identity are required; every participant (including the administrator) submits their own pending expenses and payments; administrators review submissions and manage the project; no file overwrites or deletes.
 - **Zero build step**: Runs directly from `file://` or any static host (GitHub Pages, Netlify, Vercel, Firebase Hosting).
 
 ---
@@ -128,13 +128,18 @@ All verified in `js/calculations.js` → `calculateFinancials()` returning `{ re
 
 > **Enforcement boundary**: Firestore Rules cannot aggregate collection totals, so the exact payment amount ("must equal the Remaining Amount Due") and the "no second payment while one is pending" rule are enforced in the application layer (`js/calculations.js` + `js/database.js`) and by the administrator's verification step. The rules still enforce the credited seat, `recordedBy`, a positive integer amount, immutability, and single verification. See **Limitations** for the smallest server-side upgrade path.
 
-### Storage (`firebase/storage.rules`)
+### Private file storage (Supabase bucket `teamledger-files`)
 
 | Path | Read | Create | Update/Delete |
 |------|------|--------|---------------|
-| `receipts/{ownerId}/{expenseId}/{fileName}` | Owner or Admin (if `users/{ownerId}.active`) | Active owner, `resource == null` (no overwrite), `image/jpeg|png|webp`, ≤10 MB | ❌ |
-| `proofs/{ownerId}/{paymentId}/{fileName}` | Owner or Admin reads; each participant uploads only to their own assigned seat, `resource == null`, `image/jpeg|png|webp`, ≤10 MB | ❌ |
+| `receipts/{ownerUid}/{expenseId}/{fileName}` | Owner or administrator | Only the signed-in owner | ❌ |
+| `proofs/{ownerUid}/{paymentId}/{fileName}` | Owner or administrator | Only the signed-in owner | ❌ |
 | Other paths | ❌ | ❌ | ❌ |
+
+- The bucket is **private**, limited to **10 MB**, and accepts only JPG, PNG, and WEBP images.
+- Supabase Firebase Third-Party Auth is enabled for the Firebase project. Every Firebase user has the `role: authenticated` claim; the additional `team_role` claim is `admin` or `member`.
+- Storage policies compare the Firebase UID from `auth.jwt()->>'sub'` with the second path segment. Administrators can read all team files; members can read only their own.
+- New uploads and normal downloads use Supabase Storage. For backward compatibility, the app reads from Firebase Storage only when a legacy object is missing from Supabase; old files are not copied automatically.
 
 ---
 
@@ -166,10 +171,13 @@ In **Authentication** → **Users**, create **10 accounts** with Email/Password:
 
 Copy each generated **UID** — you need them for step 5.
 
-### 4. Enable Firestore & Storage
+### 4. Enable Firestore and configure Supabase Storage
 
-1. **Firestore Database** → **Create database** → **Start in production mode** → choose region
-2. **Storage** → **Get started** → **Start in production mode** → same region
+1. In Firebase, create **Firestore Database** in production mode.
+2. In Supabase, create the `teamledger-files` bucket as **Private**, with a 10 MB limit and JPG/PNG/WEBP allowed MIME types.
+3. In Supabase **Authentication → Third-Party Auth**, enable Firebase and enter the Firebase project ID.
+4. Add the Storage RLS policies for the `receipts/{uid}/...` and `proofs/{uid}/...` paths, using `auth.jwt()->>'sub'` for the Firebase UID and `auth.jwt()->>'team_role'` for administrator read access.
+5. Set Firebase custom claims for every user: `role: 'authenticated'` and `team_role: 'admin'` or `'member'`. Issue fresh ID tokens after updating claims.
 
 ### 5. Create `users/{uid}` Documents
 
@@ -254,22 +262,11 @@ firebase login
 firebase deploy --only firestore:rules,storage --project your-project-id
 ```
 
-### 9. Configure Storage CORS (required for browser uploads)
+### 9. Storage migration notes
 
-Create `cors.json`:
-
-```json
-[{
-  "origin": ["https://your-username.github.io", "http://localhost:3000"],
-  "method": ["GET", "PUT", "POST", "HEAD", "DELETE"],
-  "maxAgeSeconds": 3600,
-  "responseHeader": ["Content-Type", "Access-Control-Allow-Origin"]
-}]
-```
-
-```bash
-gsutil cors set cors.json gs://your-project.appspot.com
-```
+- New receipt and payment-proof files are uploaded to the private Supabase bucket through the Supabase JavaScript client.
+- No Firebase Storage CORS setup is needed for new uploads.
+- Existing Firebase Storage objects remain readable through the temporary legacy fallback. Copy them to the matching paths in `teamledger-files` before removing that fallback or retiring the Firebase Storage bucket.
 
 ### 10. Deploy Firestore Indexes
 
@@ -380,10 +377,11 @@ gh repo create YOUR_USERNAME/team-expense-manager --public --source=. --remote=o
 | Firebase App | 13.5.1 | `https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js` |
 | Firebase Auth | 13.5.1 | `https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js` |
 | Firebase Firestore | 13.5.1 | `https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js` |
-| Firebase Storage | 13.5.1 | `https://www.gstatic.com/firebasejs/13.5.1/firebase-storage.js` |
+| Firebase Storage | 13.5.1 | `https://www.gstatic.com/firebasejs/13.5.1/firebase-storage.js` (legacy read fallback only) |
+| Supabase JS | 2.x | `https://esm.sh/@supabase/supabase-js@2` |
 | Tesseract.js | 7.0.0 | `https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.esm.min.js` |
 
-All five URLs verified **HTTP 200**. No npm dependencies in browser — pure ES modules.
+Browser modules load as ES modules directly from their CDNs; no local npm build step is required.
 
 ---
 

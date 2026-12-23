@@ -17,7 +17,7 @@ import {
   subscribePayments,
   subscribeUsers,
   validateAttachmentFile,
-} from './database.js?v=selfpay20261217';
+} from './database.js?v=supabase20261223';
 import {
   PAYMENT_METHODS,
   calculatePaymentDue,

@@ -42,7 +42,7 @@
         <span class="hero-badge"><span class="hero-badge-dot" aria-hidden="true"></span>10 financial seats · administrator included · exact piastre ledger</span>
         <h1 class="hero-title" id="hero-title">Know exactly who paid, who owes, and <em>what the team spent</em>.</h1>
         <p class="hero-copy">
-          TeamLedger is a static, Firebase-secured expense manager for exactly ten financial seats — the
+          TeamLedger is a static, Firebase-authenticated expense manager with private Supabase file storage for exactly ten financial seats — the
           administrator holds one of them. Everyone submits expenses and payments (the amount is calculated
           automatically from the ledger, never typed), scans receipts with on-device OCR, while the
           administrator reviews, approves, verifies, and corrects the ledger with append-only adjustments.
@@ -134,7 +134,7 @@
       <div class="landing-section-head">
         <p class="eyebrow">What it does</p>
         <h2 id="features-title">Everything a small team needs to keep a clean ledger</h2>
-        <p>Built with plain HTML, CSS and JavaScript modules on top of Firebase Auth, Firestore, Storage and Security Rules — no custom backend server to maintain.</p>
+        <p>Built with plain HTML, CSS and JavaScript modules on top of Firebase Auth, Firestore, Supabase Storage and row-level security — no custom backend server to maintain.</p>
       </div>
       <div class="feature-grid">
         <article class="feature-card">
@@ -177,7 +177,7 @@
             <svg class="icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5.2c0 4.6 3.2 8.2 7.5 9.8 4.3-1.6 7.5-5.2 7.5-9.8V6L12 3Z"/><path d="m9 12 2 2 4-4"/></svg>
           </span>
           <h3>Security rules &amp; audit log</h3>
-          <p>Firestore and Storage Security Rules enforce roles, active membership, immutable reviews, owner-only uploads and private receipts. Every submission, review and adjustment is written to an append-only audit log.</p>
+          <p>Firestore Security Rules protect ledger records; Supabase Storage RLS enforces private owner-only uploads and owner/admin reads. Every submission, review and adjustment is written to an append-only audit log.</p>
         </article>
       </div>
     </section>
@@ -260,7 +260,7 @@
     <section class="landing-section" id="setup" aria-labelledby="setup-title">
       <div class="landing-section-head">
         <p class="eyebrow">Transparent by design</p>
-        <h2 id="setup-title">A static site with Firebase as the only backend</h2>
+        <h2 id="setup-title">A static site using Firebase and Supabase services</h2>
         <p>No custom servers, no build step, no npm packages shipped to the browser. Everything runs from static files on GitHub Pages.</p>
       </div>
       <div class="setup-card">
@@ -276,9 +276,9 @@
             <strong>Remaining amount due</strong> = total share − seat credit. A positive amount is still owed; a negative amount is a reimbursement due. The payment form always proposes this exact amount, read-only. Shared-fund purchases add to project expenses but never to a seat's personal credit.
           </p>
           <ol class="setup-steps">
-            <li><span><strong>Firebase console:</strong> create a project, enable Email/Password Auth, Firestore and Storage.</span></li>
+            <li><span><strong>Firebase console:</strong> create a project and enable Email/Password Auth and Firestore. Supabase provides private receipt and proof storage.</span></li>
             <li><span>Provision the 10 accounts (one admin + nine members) and their <code>users/{uid}</code> profile documents with unique seats 1–10 — the admin's seat included.</span></li>
-            <li><span>Paste the web app config into <code>js/firebase-config.js</code> and deploy the rules in <code>firebase/</code>.</span></li>
+            <li><span>Paste the Firebase web config into <code>js/firebase-config.js</code>, enable Firebase Third-Party Auth in Supabase, and configure Storage RLS.</span></li>
             <li><span>Publish the folder with GitHub Pages — no backend server is required.</span></li>
           </ol>
         </div>
@@ -293,7 +293,7 @@ js/        auth, database, permissions, calculations,
            dashboard, expenses, payments, members,
            invoice-ocr, ocr-parser, admin, ui
 css/       style, dashboard, responsive
-firebase/  firestore.rules, storage.rules
+firebase/  firestore.rules, storage.rules (legacy file-read fallback)
 tests/     calculations.test.mjs, ocr-parser.test.mjs,
            permissions.test.mjs, security-test-cases.md</code></pre>
         </div>
