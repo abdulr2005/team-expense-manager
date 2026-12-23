@@ -1,10 +1,10 @@
 /**
  * Data access layer.
  *
- * Every page talks to Firestore/Storage through this module.
- * Firestore queries are kept to simple collection listeners so
- * that no composite indexes are required. Security is enforced by Firebase
- * Security Rules, not by this file.
+ * Every page talks to Firestore and private file storage through this module.
+ * Firestore remains on Firebase; new file uploads and downloads use Supabase
+ * Storage with Firebase ID tokens and Storage RLS. Legacy Firebase files remain
+ * readable during the migration period.
  */
 
 import {
