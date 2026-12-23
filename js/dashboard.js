@@ -12,7 +12,7 @@ import {
   subscribePayments,
   subscribeProjectSettings,
   subscribeUsers,
-} from './database.js?v=share20261217';
+} from './database.js?v=supabase20261223';
 import {
   ADJUSTMENT_TYPES,
   PAYMENT_METHODS,
