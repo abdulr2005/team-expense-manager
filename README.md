@@ -40,7 +40,7 @@ team-expense-manager/
 ├── js/
 │   ├── firebase-config.js  # Firebase init, config validation, emulators
 │   ├── auth.js             # Auth state, protected-page gate, shell, login/logout
-│   ├── database.js         # All Firestore/Storage writes (submit, review, adjust, audit)
+│   ├── database.js         # Firestore ledger + Supabase private-file operations
 │   ├── permissions.js      # Role helpers, canEditMember, canReview, etc.
 │   ├── calculations.js     # Pure financial engine (calculateFinancials, parse/formatPiastres)
 │   ├── ui.js               # Shared UI: modals, toasts, tables, badges, icon()
@@ -54,7 +54,7 @@ team-expense-manager/
 │
 ├── firebase/
 │   ├── firestore.rules     # Complete Firestore security rules
-│   └── storage.rules       # Complete Storage security rules (cross-service)
+│   └── storage.rules       # Legacy Firebase Storage read-only fallback
 │
 ├── tests/
 │   ├── calculations.test.mjs       # Unit tests for financial engine
@@ -300,25 +300,18 @@ npx serve .
 ```bash
 npm test
 # Runs: tests/calculations.test.mjs, tests/ocr-parser.test.mjs, tests/permissions.test.mjs
-# Expected: 36 pass / 0 fail
+The test runner reports the current pass/fail count. The tests run with Node.js built-ins; no npm packages are required.
 ```
 
 Covered cases include: exactly 10 seats with one administrator and nine members; the administrator receiving exactly one share while keeping `role: "admin"`; equal splits across all ten seats; pending/rejected expenses never affecting shares; cumulative recalculation when a new expense is approved; verified payments reducing only the paying seat; pending/rejected payments never reducing balances; `calculatePaymentDue`/`validatePaymentAmount` rejecting amounts lower or higher than the calculated amount; the administrator paying toward their own seat; administrator permissions staying intact; and the reconciliation invariants.
 
-### Security Rules Tests (Emulator)
+### Security Rules Review
 
-Requires **JRE 21** (`java -version` → 21.x) and the Firebase CLI, plus a rules-test runner built with `@firebase/rules-unit-testing`.
+`tests/security-test-cases.md` is a **manual review matrix**, not an executable emulator test suite. This repository does not currently contain `tests/rules-test.mjs` or a Firebase Rules Unit Testing harness. Do not run the old emulator command shown in earlier versions of this README.
 
-```bash
-# From repo root
-firebase emulators:exec --project demo-teamledger \
-  --config firebase.json --only firestore,storage \
-  "node tests/rules-test.mjs"
-# Expected: every case in tests/security-test-cases.md passes (0 fail)
-```
+Before public launch, verify Firestore Rules and Supabase Storage RLS in their respective consoles or add a dedicated automated rules-test harness. Firebase Storage rules now permit reads of legacy attachments only and deny all writes; new file operations are governed by Supabase Storage RLS.
 
-See `tests/security-test-cases.md` for the full rule→test mapping, including the administrator's own seat assignment, administrator expense submission, seat-credited payments with `recordedBy`, and the storage proof rules.
-
+See `tests/security-test-cases.md` for the Firestore review matrix and legacy Firebase Storage read restrictions. Supabase RLS must be checked separately for owner-only uploads, owner reads, admin reads across all ten seats, and denial for other members.
 ---
 
 ## 🌐 GitHub Pages Deployment
@@ -406,7 +399,7 @@ Browser modules load as ES modules directly from their CDNs; no local npm build 
 | **Future-dated purchases/payments** | App-layer validation only. |
 | **Line-item structure/sums** | App-layer + OCR review; rules only check total arithmetic. |
 | **Project total negative preview** | App-layer `reconciliationOk` flag. |
-| **Storage cross-service `firestore.get`** | Requires Firestore + Storage emulators running together (verified in test suite). |
+| **Legacy Firebase Storage fallback** | Used only when an attachment is missing from Supabase; reads require an active Firestore membership profile. All Firebase Storage writes are denied. |
 | **Tesseract.js WASM** | Loads ~10 MB `.wasm` on first scan; cached after. Works offline after first load. |
 | **Arabic OCR** | Requires `ara` language pack (auto-downloaded by Tesseract.js). |
 
@@ -420,7 +413,7 @@ MIT — free to use, modify, and distribute.
 
 ## 🙏 Acknowledgments
 
-- [Firebase](https://firebase.google.com/) for Auth, Firestore, Storage, and Emulator Suite.
+- [Firebase](https://firebase.google.com/) for Auth, Firestore, Security Rules, and the legacy attachment read fallback.
 - [Tesseract.js](https://tesseract.projectnaptha.com/) for in-browser OCR.
 - [Inter font](https://rsms.me/inter/) via Google Fonts.
 - All icons are inline SVG via `js/ui.js` `icon()` — zero external icon fonts.
