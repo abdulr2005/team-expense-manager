@@ -10,7 +10,7 @@
  */
 
 import { initProtectedPage } from './auth.js';
-import { submitExpense, validateAttachmentFile } from './database.js?v=share20261217';
+import { submitExpense, validateAttachmentFile } from './database.js?v=supabase20261223';
 import {
   computeLineTotal,
   formatPiastres,
