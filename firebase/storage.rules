@@ -1,31 +1,24 @@
 rules_version = '2';
 
 // ===========================================================================
-// TeamLedger — Cloud Storage Security Rules
+// TeamLedger — Legacy Firebase Storage (read-only fallback)
 // ===========================================================================
-// Receipts and payment proofs are private files:
+// New receipts and payment proofs are stored in the private Supabase bucket
+// `teamledger-files` using Firebase ID tokens + Supabase Storage RLS.
+//
+// This Firebase bucket remains available only so the application can read
+// attachments uploaded before the Supabase migration:
 //
 //   receipts/{ownerUid}/{expenseId}/{fileName}
 //   proofs/{ownerUid}/{paymentId}/{fileName}
 //
-//  * read   : active owner or active administrator only
-//  * create : active users may upload their own receipts; administrators may
-//             upload payment proof into a credited member's folder, JPG/PNG/WEBP,
-//             non-empty, 10 MB or smaller
-//  * update : never
-//  * delete : never (files are retained as financial evidence)
+// Active owners and administrators may read old files. All Firebase Storage
+// writes are denied; new uploads must go through Supabase Storage.
 //
-// The rules use cross-service Firestore lookups (rules_version '2') to make
-// sure membership is still active at the moment of the Storage request.
-//
-// Deploy with:  firebase deploy --only storage
-// Also configure a CORS policy on the bucket for direct browser uploads —
-// see README.md ("Storage CORS").
+// Deploy with: firebase deploy --only storage
 // ===========================================================================
-
 service firebase.storage {
   match /b/{bucket}/o {
-
     function userDocPath(uid) {
       return /databases/(default)/documents/users/$(uid);
     }
@@ -41,50 +34,20 @@ service firebase.storage {
       return isActive() && firestore.get(userDocPath(request.auth.uid)).data.role == 'admin';
     }
 
-    function isMember() {
-      return isActive() && firestore.get(userDocPath(request.auth.uid)).data.role == 'member';
-    }
-
-    function isAssignedSeat(uid) {
-      return firestore.exists(userDocPath(uid))
-        && firestore.get(userDocPath(uid)).data.active == true
-        && firestore.get(userDocPath(uid)).data.role in ['admin', 'member']
-        && firestore.get(userDocPath(uid)).data.memberNumber is int
-        && firestore.get(userDocPath(uid)).data.memberNumber >= 1
-        && firestore.get(userDocPath(uid)).data.memberNumber <= 10;
-    }
-
     function canRead(ownerId) {
       return isActive() && (request.auth.uid == ownerId || isAdmin());
     }
 
-    function isAllowedImage() {
-      return request.resource.contentType.matches('^image/(jpeg|png|webp)$')
-        && request.resource.size > 0
-        && request.resource.size <= 10 * 1024 * 1024;
-    }
-
-    // Expense receipts. `resource == null` restricts writes to brand-new
-    // objects: Cloud Storage evaluates content overwrites as `create`
-    // operations too, so without it a member could replace a receipt that an
-    // administrator already reviewed (same path, new bytes).
     match /receipts/{ownerId}/{expenseId}/{fileName} {
       allow read: if canRead(ownerId);
-      allow create: if resource == null && isActive() && request.auth.uid == ownerId && isAllowedImage();
-      allow update, delete: if false;
+      allow create, update, delete: if false;
     }
 
-    // Payment proofs: every participant uploads proof only for their own seat.
     match /proofs/{ownerId}/{paymentId}/{fileName} {
       allow read: if canRead(ownerId);
-      allow create: if resource == null
-        && isActive()
-        && request.auth.uid == ownerId
-        && isAssignedSeat(request.auth.uid)
-        && isAllowedImage();
-      allow update, delete: if false;
+      allow create, update, delete: if false;
     }
 
-    // Everything else (any other path) is denied.
+    // Everything else is denied.
   }
 }
