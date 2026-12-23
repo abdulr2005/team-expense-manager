@@ -1,14 +1,10 @@
 # TeamLedger Security Test Cases
 
-This document maps every Firestore and Cloud Storage security rule to explicit test cases with expected allow/deny outcomes. The model is **10 financial seats total, including the administrator**: role (`admin`/`member`) determines permissions, while `users/{uid}.memberNumber` (1–10) determines financial participation. An administrator with a seat number is a full participant; an administrator without one keeps every permission but no seat.
+This document is a **manual security-test matrix**, not an executable test runner. The repository currently includes automated Node.js unit tests for financial calculations, OCR parsing, and permissions; it does **not** include `tests/rules-test.mjs` or an automated Firebase Rules test harness.
 
-Run the suite with the Firebase Emulator Suite (requires **JRE 21** and the Firebase CLI):
+The model is **10 financial seats total, including the administrator**: role (`admin`/`member`) determines permissions, while `users/{uid}.memberNumber` (1–10) determines financial participation. An administrator with a seat number is a full participant; an administrator without one keeps every permission but no seat.
 
-```bash
-firebase emulators:exec --project demo-teamledger --config firebase.json --only firestore,storage "node tests/rules-test.mjs"
-```
-
-Expected result: every case below passes (0 failures).
+New receipts and payment proofs use the private Supabase bucket `teamledger-files` and are protected by Supabase Storage RLS. Firebase Storage is retained only as a read-only fallback for files uploaded before the migration. Section 8 covers that legacy Firebase bucket; it does not replace testing the Supabase Storage policies.
 
 ---
 
@@ -271,54 +267,37 @@ Only `projectSettings/global` exists. Fields: `teamSize: 10`, `currency: 'EGP'`,
 
 ---
 
-## 8. Cloud Storage — Private Receipts & Proofs
+## 8. Legacy Firebase Storage — Read-Only Fallback
 
-Paths: `receipts/{ownerId}/{expenseId}/{fileName}`, `proofs/{ownerId}/{paymentId}/{fileName}`.  
+Paths: `receipts/{ownerId}/{expenseId}/{fileName}`, `proofs/{ownerId}/{paymentId}/{fileName}`.
+
+Firebase Storage is no longer used for new uploads. The app attempts a Firebase download only when the same path is missing from Supabase, so old attachments remain viewable during migration.
+
 Rules:
-- Receipts: `allow create: if resource == null && isActive() && request.auth.uid == ownerId && isAllowedImage()` — any active account (member or administrator) uploads receipts into its own folder only.
-- Proofs: `allow create` only when `request.auth.uid == ownerId` and that same UID holds an active financial seat — admins and members upload proof only for their own payments. `resource == null` prevents overwriting reviewed files.
-- `allow read: if canRead(ownerId)` — owner or admin, requires active `users/{ownerId}`.
-- `allow update, delete: if false` — immutable.
-- `isAllowedImage()` → `image/jpeg|png|webp`, size ≤ 10 MB.
+- `allow read: if canRead(ownerId)` — an active owner or administrator may read a legacy object.
+- `allow create, update, delete: if false` — all writes to Firebase Storage are denied.
+- The active membership check is read from Firestore at the time of the legacy Storage read.
+- New uploads and their owner/admin access must be tested against Supabase Storage RLS separately.
 
 | # | Rule Area | Test | Expected |
 |---|-----------|------|----------|
-| 8.1 | Storage | Member uploads JPEG receipt to own folder | **ALLOW** |
-| 8.2 | Storage | Member uploads PNG proof to own folder | **ALLOW** |
-| 8.3 | Storage | Member uploads WEBP receipt to own folder | **ALLOW** |
-| 8.4 | Storage | Member uploads receipt into another member folder | **DENY** |
-| 8.5 | Storage | Member uploads proof into another member folder | **DENY** |
-| 8.6 | Storage | Admin uploads a receipt into their own folder (own expense) | **ALLOW** |
-| 8.7 | Storage | Admin uploads receipt into a member folder | **DENY** |
-| 8.8 | Storage | Member uploads text file as receipt | **DENY** |
-| 8.9 | Storage | Member uploads GIF receipt | **DENY** |
-| 8.10 | Storage | Member uploads SVG receipt | **DENY** |
-| 8.11 | Storage | Member uploads empty receipt | **DENY** |
-| 8.12 | Storage | Member uploads receipt > 10 MB | **DENY** |
-| 8.13 | Storage | Member uploads to unrelated path (`misc/`) | **DENY** |
-| 8.14 | Storage | Unauthenticated user uploads receipt | **DENY** |
-| 8.15 | Storage | Owner reads own receipt | **ALLOW** |
-| 8.16 | Storage | Admin reads a member receipt | **ALLOW** |
-| 8.17 | Storage | Admin reads a member proof | **ALLOW** |
-| 8.18 | Storage | Owner reads own proof | **ALLOW** |
-| 8.19 | Storage | Other member reads a receipt | **DENY** |
-| 8.20 | Storage | Other member reads a proof | **DENY** |
-| 8.21 | Storage | Unauthenticated user reads a receipt | **DENY** |
-| 8.22 | Storage | Owner overwrites existing receipt (reviewed path) | **DENY** |
-| 8.23 | Storage | Owner overwrites existing payment proof | **DENY** |
-| 8.24 | Storage | Admin overwrites a receipt | **DENY** |
-| 8.25 | Storage | Owner changes receipt metadata | **DENY** |
-| 8.26 | Storage | Owner deletes a receipt | **DENY** |
-| 8.27 | Storage | Admin deletes a receipt | **DENY** |
-| 8.28 | Storage | Owner deletes a proof | **DENY** |
-| 8.29 | Storage | Inactive member uploads receipt | **DENY** |
-| 8.30 | Storage | Signed-in user without `users/{uid}` uploads receipt | **DENY** |
-| 8.31 | Storage | Deactivated member cannot upload/read | **DENY** |
-| 8.32 | Storage | Admin uploads payment proof into an active member seat's folder | **DENY** |
-| 8.33 | Storage | Admin uploads payment proof into their own active seat's folder | **ALLOW** |
-| 8.34 | Storage | Admin uploads payment proof into another administrator's folder | **DENY** |
-| 8.35 | Storage | Admin uploads payment proof for a member without a seat (`memberNumber` missing/0) | **DENY** |
-| 8.36 | Storage | Admin uploads payment proof for an inactive member | **DENY** |
+| 8.1 | Legacy Storage | Owner reads an existing legacy receipt | **ALLOW** |
+| 8.2 | Legacy Storage | Owner reads an existing legacy proof | **ALLOW** |
+| 8.3 | Legacy Storage | Admin reads a member's existing legacy receipt | **ALLOW** |
+| 8.4 | Legacy Storage | Admin reads a member's existing legacy proof | **ALLOW** |
+| 8.5 | Legacy Storage | Other member reads a receipt | **DENY** |
+| 8.6 | Legacy Storage | Other member reads a proof | **DENY** |
+| 8.7 | Legacy Storage | Unauthenticated user reads a receipt | **DENY** |
+| 8.8 | Legacy Storage | Inactive owner reads a legacy attachment | **DENY** |
+| 8.9 | Legacy Storage | Signed-in user without a profile reads a legacy attachment | **DENY** |
+| 8.10 | Legacy Storage | Member uploads a new receipt to Firebase Storage | **DENY** |
+| 8.11 | Legacy Storage | Member uploads a new proof to Firebase Storage | **DENY** |
+| 8.12 | Legacy Storage | Admin uploads a new file to Firebase Storage | **DENY** |
+| 8.13 | Legacy Storage | Any user overwrites an existing legacy attachment | **DENY** |
+| 8.14 | Legacy Storage | Owner changes legacy file metadata | **DENY** |
+| 8.15 | Legacy Storage | Owner deletes a legacy receipt | **DENY** |
+| 8.16 | Legacy Storage | Admin deletes a legacy proof | **DENY** |
+| 8.17 | Legacy Storage | User attempts an unrelated path (`misc/`) | **DENY** |
 
 ---
 
@@ -351,13 +330,6 @@ npm test
 # Runs: tests/calculations.test.mjs, tests/ocr-parser.test.mjs, tests/permissions.test.mjs
 ```
 
-The emulator suite additionally requires **JRE 21** and the Firebase CLI:
+There is currently **no executable Firebase Rules emulator runner in this repository**. The command below is intentionally not provided because `tests/rules-test.mjs` is not present. The rows above are expected outcomes for manual review or for a future rules-test harness.
 
-```bash
-# From the repo root, with a rules-test runner that uses @firebase/rules-unit-testing
-firebase emulators:exec --project demo-teamledger \
-  --config firebase.json --only firestore,storage \
-  "node tests/rules-test.mjs"
-```
-
-Expected output: every case in this document passes with 0 failures.
+The legacy Firebase Storage cases cover read-only fallback access. Supabase Storage RLS must be tested separately against the live private bucket or with a dedicated Supabase policy test setup.
