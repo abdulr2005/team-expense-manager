@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Static team expense manager for 10 members + 1 administrator, built with vanilla ES modules, Firebase, and Tesseract.js.",
+  "description": "Static team expense manager for 10 financial seats (administrator included), using Firebase Auth/Firestore, Supabase Storage, and Tesseract.js.",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "serve": "npx --yes serve -l 5500 ."
