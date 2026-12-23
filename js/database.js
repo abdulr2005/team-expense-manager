@@ -19,12 +19,17 @@ import {
   writeBatch,
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 import {
+  getBlob,
+  ref,
+} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-storage.js';
+import {
   supabaseStorageClient,
   SUPABASE_STORAGE_BUCKET,
 } from './supabase-config.js';
 
 import {
   firebaseDbInstance as db,
+  firebaseStorageInstance as legacyFirebaseStorage,
   isConfigComplete,
   isEmulatorMode,
 } from './firebase-config.js';
@@ -308,6 +313,25 @@ export async function getReceiptUrl(path) {
     .download(safePath);
 
   if (error) {
+    const status = String(error?.statusCode || error?.status || '');
+    const message = String(error?.message || '');
+    const isMissingFromSupabase =
+      status === '404' || /object not found|not found/i.test(message);
+
+    // Compatibility for attachments uploaded before the Supabase migration.
+    // New uploads always go to Supabase; Firebase is read only as a legacy fallback.
+    if (isMissingFromSupabase && legacyFirebaseStorage) {
+      try {
+        const legacyBlob = await getBlob(ref(legacyFirebaseStorage, safePath));
+        if (legacyBlob) return URL.createObjectURL(legacyBlob);
+      } catch (legacyError) {
+        throw new Error(friendlyFirebaseError(
+          legacyError,
+          'The file was not found in Supabase or legacy Firebase Storage.'
+        ));
+      }
+    }
+
     throw new Error(supabaseStorageErrorMessage(error, 'The receipt image could not be loaded.'));
   }
   if (!data) throw new Error('The file could not be found in private storage.');
