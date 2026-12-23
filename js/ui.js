@@ -3,7 +3,7 @@
  * Every dynamic string inserted through innerHTML is escaped first.
  */
 
-import { getReceiptUrl } from './database.js?v=share20261217';
+import { getReceiptUrl } from './database.js?v=supabase20261223';
 
 const ICONS = {
   grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
