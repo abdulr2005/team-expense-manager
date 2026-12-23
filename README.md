@@ -299,9 +299,9 @@ npx serve .
 
 ```bash
 npm test
-# Runs: tests/calculations.test.mjs, tests/ocr-parser.test.mjs, tests/permissions.test.mjs
-The test runner reports the current pass/fail count. The tests run with Node.js built-ins; no npm packages are required.
 ```
+
+Runs `tests/calculations.test.mjs`, `tests/ocr-parser.test.mjs`, and `tests/permissions.test.mjs`. Node prints the current pass/fail count. The tests use Node.js built-ins and require no npm packages.
 
 Covered cases include: exactly 10 seats with one administrator and nine members; the administrator receiving exactly one share while keeping `role: "admin"`; equal splits across all ten seats; pending/rejected expenses never affecting shares; cumulative recalculation when a new expense is approved; verified payments reducing only the paying seat; pending/rejected payments never reducing balances; `calculatePaymentDue`/`validatePaymentAmount` rejecting amounts lower or higher than the calculated amount; the administrator paying toward their own seat; administrator permissions staying intact; and the reconciliation invariants.
 
