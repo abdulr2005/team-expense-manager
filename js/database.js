@@ -19,14 +19,12 @@ import {
   writeBatch,
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 import {
-  getBlob,
-  ref,
-  uploadBytesResumable,
-} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-storage.js';
+  supabaseStorageClient,
+  SUPABASE_STORAGE_BUCKET,
+} from './supabase-config.js';
 
 import {
   firebaseDbInstance as db,
-  firebaseStorageInstance as storage,
   isConfigComplete,
   isEmulatorMode,
 } from './firebase-config.js';
@@ -245,37 +243,75 @@ export async function getProjectSettings() {
 // Files
 // ---------------------------------------------------------------------------
 
-async function uploadPrivateFile(path, file, onProgress) {
-  validateAttachmentFile(file);
-  const storageRef = ref(storage, path);
-  await new Promise((resolve, reject) => {
-    const task = uploadBytesResumable(storageRef, file, {
-      contentType: file.type,
-      cacheControl: 'private, max-age=0, no-store',
-    });
-    task.on(
-      'state_changed',
-      (snapshot) => {
-        if (snapshot.totalBytes > 0) onProgress?.(snapshot.bytesTransferred / snapshot.totalBytes);
-      },
-      (error) => reject(new Error(friendlyFirebaseError(error, 'Upload failed.'))),
-      () => resolve()
-    );
-  });
-  onProgress?.(1);
-  return path;
+function validatePrivateStoragePath(path) {
+  const segments = String(path || '').split('/');
+  if (
+    segments.length !== 4
+    || !['receipts', 'proofs'].includes(segments[0])
+    || segments.some((segment) => !segment || segment === '.' || segment === '..')
+  ) {
+    throw new Error('Invalid private file path.');
+  }
+  return segments.join('/');
 }
 
-/** Load a receipt or proof file through the authenticated SDK and return an object URL. */
+function supabaseStorageErrorMessage(error, fallback) {
+  const message = String(error?.message || '');
+  const status = String(error?.statusCode || error?.status || '');
+  if (
+    status === '401'
+    || status === '403'
+    || /row-level security|unauthorized|forbidden/i.test(message)
+  ) {
+    return 'Supabase Storage denied this file operation. Sign out and sign in again to refresh your account permissions.';
+  }
+  if (status === '404' || /object not found|not found/i.test(message)) {
+    return 'The file could not be found in private storage.';
+  }
+  if (status === '409' || /already exists|duplicate/i.test(message)) {
+    return 'A file already exists at this path. Submit the record again with a new file.';
+  }
+  return message || fallback;
+}
+
+async function uploadPrivateFile(path, file, onProgress) {
+  validateAttachmentFile(file);
+  const safePath = validatePrivateStoragePath(path);
+  if (!supabaseStorageClient) throw new Error('Supabase Storage is not configured.');
+
+  onProgress?.(0);
+  const { data, error } = await supabaseStorageClient
+    .storage
+    .from(SUPABASE_STORAGE_BUCKET)
+    .upload(safePath, file, {
+      contentType: file.type,
+      cacheControl: '0',
+      upsert: false,
+    });
+
+  if (error) {
+    throw new Error(supabaseStorageErrorMessage(error, 'Upload failed.'));
+  }
+  onProgress?.(1);
+  return data?.path || safePath;
+}
+
+/** Download a private receipt or proof through Supabase RLS and return an object URL. */
 export async function getReceiptUrl(path) {
   if (!path) throw new Error('No receipt image is attached to this record.');
-  try {
-    const blob = await getBlob(ref(storage, path));
-    if (!blob) throw new Error('The file could not be found in storage.');
-    return URL.createObjectURL(blob);
-  } catch (error) {
-    throw new Error(friendlyFirebaseError(error, 'The receipt image could not be loaded.'));
+  const safePath = validatePrivateStoragePath(path);
+  if (!supabaseStorageClient) throw new Error('Supabase Storage is not configured.');
+
+  const { data, error } = await supabaseStorageClient
+    .storage
+    .from(SUPABASE_STORAGE_BUCKET)
+    .download(safePath);
+
+  if (error) {
+    throw new Error(supabaseStorageErrorMessage(error, 'The receipt image could not be loaded.'));
   }
+  if (!data) throw new Error('The file could not be found in private storage.');
+  return URL.createObjectURL(data);
 }
 
 // ---------------------------------------------------------------------------
