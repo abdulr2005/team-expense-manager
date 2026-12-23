@@ -12,7 +12,7 @@ import {
   subscribeExpenses,
   subscribePayments,
   subscribeUsers,
-} from './database.js?v=share20261217';
+} from './database.js?v=supabase20261223';
 import { calculateFinancials, formatPiastres } from './calculations.js?v=share20261217';
 import { roleLabel } from './permissions.js';
 import {
