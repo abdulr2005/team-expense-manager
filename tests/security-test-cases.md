@@ -330,13 +330,6 @@ npm test
 # Runs: tests/calculations.test.mjs, tests/ocr-parser.test.mjs, tests/permissions.test.mjs
 ```
 
-The emulator suite additionally requires **JRE 21** and the Firebase CLI:
+There is currently **no executable Firebase Rules emulator runner in this repository**. The command below is intentionally not provided because `tests/rules-test.mjs` is not present. The rows above are expected outcomes for manual review or for a future rules-test harness.
 
-```bash
-# From the repo root, with a rules-test runner that uses @firebase/rules-unit-testing
-firebase emulators:exec --project demo-teamledger \
-  --config firebase.json --only firestore,storage \
-  "node tests/rules-test.mjs"
-```
-
-Expected output: every case in this document passes with 0 failures.
+The legacy Firebase Storage cases cover read-only fallback access. Supabase Storage RLS must be tested separately against the live private bucket or with a dedicated Supabase policy test setup.
