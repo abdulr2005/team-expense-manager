@@ -316,20 +316,13 @@ See `tests/security-test-cases.md` for the Firestore review matrix and legacy Fi
 
 ## 🌐 GitHub Pages Deployment
 
-```bash
-# 1. Initialize git (if not already)
-git init
-git add .
-git commit -m "TeamLedger: production-ready static app"
+This repository is already configured for GitHub Pages and is deployed from the `master` branch at the repository root. The Pages build/deployment workflow runs when changes reach `master`.
 
-# 2. Create public repo & push (requires gh CLI auth)
-gh auth refresh -h github.com -u YOUR_USERNAME
-gh repo create YOUR_USERNAME/team-expense-manager --public --source=. --remote=origin --push
+- Repository: https://github.com/abdulr2005/team-expense-manager
+- Published site: https://abdulr2005.github.io/team-expense-manager/
+- To verify the source in GitHub: **Settings → Pages → Build and deployment** should show **Deploy from a branch → master / (root)**.
 
-# 3. Enable Pages: Settings → Pages → Source: "Deploy from a branch" → main / (root)
-# 4. Wait ~1 minute, then visit:
-#    https://YOUR_USERNAME.github.io/team-expense-manager/
-```
+For a future manual configuration, select `master` (not `main`) as the deployment branch. Do not initialize a second repository or create another GitHub repository for this existing project.
 
 > The repo includes `.nojekyll` so GitHub Pages serves dotfiles correctly.
 > `firebase.json` intentionally omits `hosting` — GitHub Pages is the host.
