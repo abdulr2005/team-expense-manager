@@ -258,14 +258,16 @@ npm i -g firebase-tools
 # Login
 firebase login
 
-# Deploy rules (from repo root)
-firebase deploy --only firestore:rules,storage --project your-project-id
+# Deploy Firestore Security Rules (from repo root)
+firebase deploy --only firestore:rules --project your-project-id
 ```
 
 ### 9. Storage migration notes
 
 - New receipt and payment-proof files are uploaded to the private Supabase bucket through the Supabase JavaScript client.
 - No Firebase Storage CORS setup is needed for new uploads.
+- Firebase Storage is an optional, read-only legacy fallback. Skip deploying `storage` rules unless the Firebase Storage bucket has already been created and the project still needs to read legacy attachments stored there.
+- If legacy Firebase Storage attachments must remain readable, initialize that bucket in Firebase Console first, then deploy its restrictive rules separately with `firebase deploy --only storage --project your-project-id`.
 - Existing Firebase Storage objects remain readable through the temporary legacy fallback. Copy them to the matching paths in `teamledger-files` before removing that fallback or retiring the Firebase Storage bucket.
 
 ### 10. Deploy Firestore Indexes
